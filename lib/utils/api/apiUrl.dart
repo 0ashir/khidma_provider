@@ -127,6 +127,12 @@ class ApiUrl {
       '${baseUrl}get_provider_online_status';
   static String setProviderOnlineStatus =
       '${baseUrl}set_provider_online_status';
+  // Separate Instant / Scheduled bookings switches (type = instant | scheduled).
+  static String setBookingSwitch = '${baseUrl}set_booking_switch';
+  // "Suggest another time" on a new booking request.
+  static String suggestBookingTime = '${baseUrl}suggest_booking_time';
+  // ON/OFF switch on a service card.
+  static String setServiceStatus = '${baseUrl}set_service_status';
   static String toggleHandymanAvailability =
       '${baseUrl}toggle_handyman_availability';
 
@@ -144,6 +150,7 @@ class ApiUrl {
   static String updateLocation = '${baseUrl}update_location';
   static String updateHandymanLocation = '${baseUrl}update_handyman_location';
   static String getLiveTrackingData = '${baseUrl}get_live_tracking_data';
+  static String getLiveTrackingToken = '${baseUrl}get_live_tracking_token';
   static String liveMapData = '${baseUrl}live_map_data';
 
   // Handyman cash collection (provider-side settlement)
@@ -161,6 +168,11 @@ class ApiUrl {
   static String handymanUpdateProfile = '${baseUrl}update_handyman_profile';
   static String handymanUpdateAvailability =
       '${baseUrl}update_handyman_availability';
+
+  // Owner works as technician (provider session)
+  static String getOwnerTechnicianStatus = '${baseUrl}get_owner_technician_status';
+  static String setOwnerAsTechnician = '${baseUrl}set_owner_as_technician';
+  static String setOwnerOnline = '${baseUrl}set_owner_online';
 
   ///post method for API calling
 }

@@ -1,15 +1,16 @@
-import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart'
     show BitmapDescriptor;
 
 import '../../app/generalImports.dart';
+import '../../data/repository/liveTrackingDataRepository.dart';
 import '../screens/map/appMap/appMapController.dart';
 import '../screens/map/appMap/appMapTypes.dart';
 import '../screens/map/appMap/appMapView.dart';
+import 'liveMapStyle.dart';
+import 'liveTrackMotion.dart';
 
 class MiniMapWidget extends StatefulWidget {
   const MiniMapWidget({
@@ -19,6 +20,7 @@ class MiniMapWidget extends StatefulWidget {
     required this.handymanLng,
     this.orderLat,
     this.orderLng,
+    this.routePoints,
     this.isHandymanMode = false,
   });
 
@@ -27,6 +29,11 @@ class MiniMapWidget extends StatefulWidget {
   final double handymanLng;
   final double? orderLat;
   final double? orderLng;
+
+  /// Road route from the server ([lat, lng] pairs). When null the widget
+  /// fetches it itself (get_live_tracking_data) and refreshes it as the
+  /// technician moves.
+  final List<List<double>>? routePoints;
   final bool isHandymanMode;
 
   @override
@@ -35,18 +42,44 @@ class MiniMapWidget extends StatefulWidget {
 
 class _MiniMapWidgetState extends State<MiniMapWidget> {
   static const double _mapHeight = 180;
+  static const double _techSize = 40;
+  static const double _destSize = 34;
 
-  /// Edge room so the 36px marker icons are fully inside the small map.
+  /// Edge room so the marker icons are fully inside the small map.
   static const double _fitPadding = 40;
   static const double _singlePointZoom = 15;
   static const double _maxFitZoom = 17;
+
+  /// Own route refresh (when the parent does not pass one).
+  static const double _refetchAfterMeters = 150;
+  static const Duration _refetchAfter = Duration(seconds: 45);
 
   BitmapDescriptor? _handymanIcon;
   BitmapDescriptor? _orderIcon;
   bool _iconsLoaded = false;
   AppMapController? _mapController;
 
+  List<List<double>> _fetchedRoute = const [];
+  double? _fetchedAtLat;
+  double? _fetchedAtLng;
+  DateTime _fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _fetching = false;
+
   bool get _hasOrder => widget.orderLat != null && widget.orderLng != null;
+
+  /// Glitch-free car position and forward-only route (like the full map).
+  final LiveJumpFilter _jump = LiveJumpFilter();
+  final LiveRouteProgress _progress = LiveRouteProgress();
+  late AppLatLng _car = AppLatLng(widget.handymanLat, widget.handymanLng);
+
+  List<List<double>> get _route => widget.routePoints ?? _fetchedRoute;
+
+  @override
+  void initState() {
+    super.initState();
+    _jump.accept(_car);
+    _maybeFetchRoute();
+  }
 
   @override
   void didUpdateWidget(covariant MiniMapWidget oldWidget) {
@@ -57,14 +90,51 @@ class _MiniMapWidgetState extends State<MiniMapWidget> {
         oldWidget.handymanLng != widget.handymanLng ||
         oldWidget.orderLat != widget.orderLat ||
         oldWidget.orderLng != widget.orderLng) {
+      final AppLatLng next = AppLatLng(widget.handymanLat, widget.handymanLng);
+      if (_jump.accept(next)) _car = next;
       _focusMarkers();
+      _maybeFetchRoute();
+    }
+  }
+
+  Future<void> _maybeFetchRoute() async {
+    if (widget.routePoints != null || !_hasOrder || _fetching) return;
+    final bool movedFar = _fetchedAtLat == null ||
+        Geolocator.distanceBetween(
+              _fetchedAtLat!,
+              _fetchedAtLng!,
+              widget.handymanLat,
+              widget.handymanLng,
+            ) >=
+            _refetchAfterMeters;
+    final bool stale = DateTime.now().difference(_fetchedAt) >= _refetchAfter;
+    if (!movedFar && !stale) return;
+
+    _fetching = true;
+    final double lat = widget.handymanLat;
+    final double lng = widget.handymanLng;
+    try {
+      final data = await GetLiveTrackingDataRepository().getLiveTrackingData(
+        orderId: widget.orderId,
+      );
+      _fetchedAtLat = lat;
+      _fetchedAtLng = lng;
+      _fetchedAt = DateTime.now();
+      if (mounted && data.hasRoute) {
+        setState(() => _fetchedRoute = data.routePoints);
+      }
+    } catch (_) {
+      // Keep the straight fallback line; retry on the next move.
+      _fetchedAt = DateTime.now();
+    } finally {
+      _fetching = false;
     }
   }
 
   void _focusMarkers() {
     final controller = _mapController;
     if (controller == null) return;
-    final handymanPos = AppLatLng(widget.handymanLat, widget.handymanLng);
+    final handymanPos = _car;
     if (_hasOrder) {
       controller.fitBounds(
         handymanPos,
@@ -111,44 +181,26 @@ class _MiniMapWidgetState extends State<MiniMapWidget> {
     }
   }
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
   Future<void> _loadIcons() async {
+    final Color accent = Theme.of(context).colorScheme.accentColor;
+    final double ratio = MediaQuery.devicePixelRatioOf(context);
     final results = await Future.wait([
-      _svgToMarker(AppAssets.handyman, size: 36),
-      _svgToMarker(AppAssets.customerPin, size: 36),
+      LiveMapStyle.technicianIcon(
+        accent: accent,
+        size: _techSize,
+        pixelRatio: ratio,
+      ),
+      LiveMapStyle.destinationIcon(
+        accent: accent,
+        size: _destSize,
+        pixelRatio: ratio,
+      ),
     ]);
     if (!mounted) return;
     setState(() {
       _handymanIcon = results[0];
       _orderIcon = results[1];
     });
-  }
-
-  Future<BitmapDescriptor> _svgToMarker(
-    String assetPath, {
-    double size = 36,
-  }) async {
-    final accentColor = Theme.of(context).colorScheme.accentColor;
-    final data = await rootBundle.load(assetPath);
-    final loader = SvgStringLoader(utf8.decode(data.buffer.asUint8List()));
-    final pictureInfo = await vg.loadPicture(loader, null);
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.scale(size / pictureInfo.size.width, size / pictureInfo.size.height);
-    canvas.drawPicture(pictureInfo.picture);
-    canvas.drawColor(accentColor, BlendMode.srcATop);
-    pictureInfo.picture.dispose();
-    final image = await recorder.endRecording().toImage(
-      size.toInt(),
-      size.toInt(),
-    );
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return BitmapDescriptor.bytes(bytes!.buffer.asUint8List());
   }
 
   static Widget _flightShuttle(
@@ -177,8 +229,9 @@ class _MiniMapWidgetState extends State<MiniMapWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final handymanPos = AppLatLng(widget.handymanLat, widget.handymanLng);
-    final hasOrder = widget.orderLat != null && widget.orderLng != null;
+    final Color accent = Theme.of(context).colorScheme.accentColor;
+    final handymanPos = _car;
+    final hasOrder = _hasOrder;
     final orderPos = hasOrder
         ? AppLatLng(widget.orderLat!, widget.orderLng!)
         : null;
@@ -190,21 +243,25 @@ class _MiniMapWidgetState extends State<MiniMapWidget> {
           )
         : handymanPos;
 
+    final List<List<double>> route = _route;
+    final bool hasRoute = orderPos != null && route.length >= 2;
+    final List<AppLatLng> ahead = hasRoute
+        ? (_progress..setRoute(route)).ahead(handymanPos)
+        : const [];
+    final polylines = orderPos == null
+        ? const <AppMapPolyline>[]
+        : LiveMapStyle.route(
+            id: 'mini_track',
+            points: hasRoute ? ahead : [handymanPos, orderPos],
+            accent: accent,
+            compact: true,
+          );
+    // Like Google Maps: draw the car on the road, not beside it.
+    final AppLatLng carOnMap = hasRoute
+        ? (_progress.snappedCar ?? handymanPos)
+        : handymanPos;
+
     final markers = <AppMapMarker>[
-      AppMapMarker(
-        id: 'mini_handyman',
-        position: handymanPos,
-        anchor: const Offset(0.5, 0.5),
-        googleIcon:
-            _handymanIcon ??
-            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-        osmChild: CustomSvgPicture(
-          svgImage: AppAssets.handyman,
-          color: Theme.of(context).colorScheme.accentColor,
-          height: 36,
-          width: 36,
-        ),
-      ),
       if (orderPos != null)
         AppMapMarker(
           id: 'mini_order',
@@ -212,25 +269,19 @@ class _MiniMapWidgetState extends State<MiniMapWidget> {
           googleIcon:
               _orderIcon ??
               BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-          osmChild: CustomSvgPicture(
-            svgImage: AppAssets.customerPin,
-            color: Theme.of(context).colorScheme.accentColor,
-            height: 36,
-            width: 36,
-          ),
+          osmChild: LiveMapStyle.destinationWidget(accent, _destSize),
         ),
+      AppMapMarker(
+        id: 'mini_handyman',
+        position: carOnMap,
+        anchor: const Offset(0.5, 0.5),
+        googleIcon:
+            _handymanIcon ??
+            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+        osmChild: LiveMapStyle.technicianWidget(accent, _techSize),
+      ),
     ];
 
-    final polylines = orderPos != null
-        ? [
-            AppMapPolyline(
-              id: 'mini_track',
-              points: [handymanPos, orderPos],
-              color: Colors.blue,
-              width: 3,
-            ),
-          ]
-        : const <AppMapPolyline>[];
 
     return Hero(
       tag: 'live-tracking-map-${widget.orderId}',

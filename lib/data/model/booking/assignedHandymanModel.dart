@@ -9,6 +9,15 @@ class AssignedHandymanModel {
   // Populated on handyman-side assigned_handymen entries (handyman_status/status).
   final String? status;
 
+  // technicians_for_assignment only (newer server): live availability.
+  /// free | busy | offline | no_gps
+  final String? workerStatus;
+  final bool isOwner;
+  final String? distanceKm;
+  final int? etaMin;
+  final int? etaMax;
+  final bool isNearest;
+
   const AssignedHandymanModel({
     required this.id,
     required this.username,
@@ -16,9 +25,20 @@ class AssignedHandymanModel {
     required this.isLead,
     this.conflictingOrderId,
     this.status,
+    this.workerStatus,
+    this.isOwner = false,
+    this.distanceKm,
+    this.etaMin,
+    this.etaMax,
+    this.isNearest = false,
   });
 
   bool get hasConflict => conflictingOrderId != null;
+
+  /// The server only accepts online technicians (and the online working owner).
+  bool get canBeAssigned => workerStatus != 'offline';
+
+  bool get hasEta => etaMin != null && etaMax != null;
 
   // Aliases used by handyman-side UI.
   String get displayName => username;
@@ -36,7 +56,13 @@ class AssignedHandymanModel {
           json['is_lead'] == 1,
       conflictingOrderId: json['conflicting_order_id']?.toString(),
       status: json['handyman_status']?.toString() ??
-          json['status']?.toString(),
+          (json.containsKey('is_nearest') ? null : json['status']?.toString()),
+      workerStatus: json.containsKey('is_nearest') ? json['status']?.toString() : null,
+      isOwner: json['is_owner']?.toString() == '1' || json['is_owner'] == true,
+      distanceKm: json['distance_km']?.toString(),
+      etaMin: int.tryParse(json['eta_min']?.toString() ?? ''),
+      etaMax: int.tryParse(json['eta_max']?.toString() ?? ''),
+      isNearest: json['is_nearest']?.toString() == '1' || json['is_nearest'] == true,
     );
   }
 

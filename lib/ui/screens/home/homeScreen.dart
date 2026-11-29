@@ -144,6 +144,17 @@ class HomeScreenState extends State<HomeScreen>
     context.read<FetchSystemSettingsCubit>().getSettings(isAnonymous: false);
 
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resumeActiveJob());
+  }
+
+  /// Owner reopened the app while driving to a job: go straight back to it
+  /// (sharing then restarts on that screen), like ride-hailing driver apps.
+  Future<void> _resumeActiveJob() async {
+    final String? orderId = await ActiveLiveJob.takeForResume();
+    if (orderId == null || !mounted) return;
+    await Navigator.of(
+      context,
+    ).pushNamed(Routes.bookingDetails, arguments: {'bookingId': orderId});
   }
 
   @override

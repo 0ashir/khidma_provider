@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:edemand_partner/ui/widgets/bookingAddressText.dart';
 
 import '../../../app/generalImports.dart';
 import '../../../ui/widgets/bottomSheets/layouts/additionalChargesBottomSheet.dart';
@@ -56,6 +57,28 @@ class _HandymanBookingDetailsScreenState
     isBillDetailsCollapsed.dispose();
     isAdditionalChargesCollapsed.dispose();
     super.dispose();
+  }
+
+  bool _autoStartTried = false;
+
+  /// Tracking follows the job: it starts by itself once the lead technician's
+  /// booking is "On the way" (also when the app was closed and reopened) and
+  /// ends when the job moves on. The Start tracking button stays as a retry.
+  void _syncTracking(HandymanBookingDetail detail) {
+    if (detail.id != widget.orderId) return;
+    final HandymanLiveTrackingCubit tracking = context
+        .read<HandymanLiveTrackingCubit>();
+    final bool onTheWay =
+        detail.isLead && detail.handymanStatus == 'on_the_way';
+    if (onTheWay) {
+      if (_autoStartTried || tracking.activeBookingId == detail.id) return;
+      _autoStartTried = true;
+      unawaited(_startTracking(context, detail.id));
+    } else if (tracking.activeBookingId == detail.id) {
+      tracking.stopTracking();
+    } else {
+      unawaited(ActiveLiveJob.clearIf(detail.id));
+    }
   }
 
   Future<void> _startTracking(BuildContext context, String bookingId) async {
@@ -315,6 +338,13 @@ class _HandymanBookingDetailsScreenState
     context.watch<FetchCountrySettingsCubit>();
     return MultiBlocListener(
       listeners: [
+        BlocListener<HandymanBookingDetailCubit, HandymanBookingDetailState>(
+          listener: (context, state) {
+            if (state is HandymanBookingDetailSuccess) {
+              _syncTracking(state.detail);
+            }
+          },
+        ),
         BlocListener<HandymanBookingStatusCubit, HandymanBookingStatusState>(
           listener: (context, state) {
             if (state is HandymanBookingStatusSuccess) {
@@ -828,7 +858,12 @@ class _HandymanBookingDetailsScreenState
                     width: 16,
                   ),
                   const SizedBox(width: 5),
-                  Expanded(child: CustomText(detail.address)),
+                  Expanded(
+                    child: BookingAddressText(
+                      detail.address,
+                      color: context.colorScheme.blackColor,
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:edemand_partner/ui/widgets/bookingAddressText.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/generalImports.dart';
@@ -18,6 +19,9 @@ class HandymanDashboardScreenState extends State<HandymanDashboardScreen>
     with AutomaticKeepAliveClientMixin, TickerProviderStateMixin {
   /// Null until the profile tells us (older login data has no flag).
   bool? _isAvailable;
+
+  /// Location permission is explained / requested once per app session.
+  static bool _askedLocationThisSession = false;
   bool _updatingAvailability = false;
   HandymanLoginModel? _loginData;
 
@@ -70,7 +74,18 @@ class HandymanDashboardScreenState extends State<HandymanDashboardScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<HandymanProfileCubit>().fetchProfile();
       context.read<HandymanDashboardCubit>().fetch();
+      unawaited(_resumeActiveJob());
     });
+  }
+
+  /// Reopened while driving to a job: go straight back to it (tracking then
+  /// restarts on that screen), like ride-hailing driver apps.
+  Future<void> _resumeActiveJob() async {
+    final String? orderId = await ActiveLiveJob.takeForResume();
+    if (orderId == null || !mounted) return;
+    await Navigator.of(
+      context,
+    ).pushNamed(Routes.handymanBookingDetails, arguments: orderId);
   }
 
   @override
@@ -107,6 +122,16 @@ class HandymanDashboardScreenState extends State<HandymanDashboardScreen>
       listener: (context, state) {
         if (state is HandymanProfileSuccess && !_updatingAvailability) {
           setState(() => _isAvailable = state.profile.available);
+          if (state.profile.available) {
+            if (!_askedLocationThisSession) {
+              _askedLocationThisSession = true;
+              unawaited(LocationPermissionHelper.startSharing(context));
+            } else {
+              unawaited(LocationPermissionHelper.startSharingSilently(context));
+            }
+          } else {
+            unawaited(WorkerLocationService.stop());
+          }
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -335,6 +360,12 @@ class HandymanDashboardScreenState extends State<HandymanDashboardScreen>
       );
       if (!mounted) return;
       setState(() => _isAvailable = value == 1);
+      // Share live GPS only while online (instant ETA / nearest-technician assignment).
+      if (value == 1) {
+        unawaited(LocationPermissionHelper.startSharing(context));
+      } else {
+        unawaited(WorkerLocationService.stop());
+      }
       UiUtils.showMessage(
         context,
         value == 1
@@ -730,7 +761,7 @@ class HandymanDashboardScreenState extends State<HandymanDashboardScreen>
                         ),
                         const SizedBox(width: 5),
                         Flexible(
-                          child: CustomText(
+                          child: BookingAddressText(
                             booking.address,
                             color: context.colorScheme.lightGreyColor,
                             fontSize: 12,

@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart'
     show BitmapDescriptor;
@@ -11,6 +8,8 @@ import '../../../data/model/liveTracking/liveTrackingDataModel.dart';
 import '../map/appMap/appMapController.dart';
 import '../map/appMap/appMapTypes.dart';
 import '../map/appMap/appMapView.dart';
+import '../../widgets/liveMapStyle.dart';
+import '../../widgets/liveTrackMotion.dart';
 
 class LiveTrackingScreen extends StatefulWidget {
   const LiveTrackingScreen({
@@ -60,8 +59,26 @@ class LiveTrackingScreen extends StatefulWidget {
   State<LiveTrackingScreen> createState() => _LiveTrackingScreenState();
 }
 
-class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
+class _LiveTrackingScreenState extends State<LiveTrackingScreen>
+    with TickerProviderStateMixin {
   AppMapController? _mapController;
+
+  /// Google Maps-like motion: glitches dropped, car slides, line only ahead.
+  final LiveJumpFilter _jump = LiveJumpFilter();
+  final LiveRouteProgress _progress = LiveRouteProgress();
+  late final LiveMarkerMotion _motion = LiveMarkerMotion(
+    vsync: this,
+    onFrame: (AppLatLng car) {
+      final AppLatLng? dest = _lastOrderPos;
+      if (mounted && dest != null) _updateMapWithPositions(car, dest);
+    },
+  );
+
+  /// New technician position: ignore glitches, otherwise glide the car there.
+  void _moveCar(AppLatLng target, AppLatLng orderPos) {
+    _lastOrderPos = orderPos;
+    if (_jump.accept(target)) _motion.moveTo(target);
+  }
   final List<AppMapMarker> _markers = [];
   final List<AppMapPolyline> _polylines = [];
   GetLiveTrackingDataCubit? _cubit;
@@ -69,6 +86,11 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
 
   BitmapDescriptor? _handymanIcon;
   BitmapDescriptor? _orderIcon;
+
+  /// Latest server data: road route, ETA and the customer's live position.
+  LiveTrackingDataModel? _server;
+  AppLatLng? _lastHandymanPos;
+  AppLatLng? _lastOrderPos;
 
   @override
   void didChangeDependencies() {
@@ -82,7 +104,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
   @override
   void initState() {
     super.initState();
-    if (!widget.isHandymanMode) {
+    {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _cubit = context.read<GetLiveTrackingDataCubit>();
         _cubit!.startPolling(orderId: widget.orderId);
@@ -98,90 +120,106 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     }
   }
 
+  static const double _techSize = 56;
+  static const double _destSize = 44;
+
+  Color get _accent => Theme.of(context).colorScheme.accentColor;
+
   Future<void> _loadMarkerIcons() async {
+    final double ratio = MediaQuery.devicePixelRatioOf(context);
     final results = await Future.wait([
-      _svgToMarker(AppAssets.handyman, size: 48),
-      _svgToMarker(AppAssets.customerPin, size: 48),
+      LiveMapStyle.technicianIcon(
+        accent: _accent,
+        size: _techSize,
+        pixelRatio: ratio,
+      ),
+      LiveMapStyle.destinationIcon(
+        accent: _accent,
+        size: _destSize,
+        pixelRatio: ratio,
+      ),
     ]);
     if (!mounted) return;
     setState(() {
       _handymanIcon = results[0];
       _orderIcon = results[1];
     });
+    // Markers built before the icons were ready: redraw them.
+    final AppLatLng? pos = _lastHandymanPos;
+    final AppLatLng? dest = _lastOrderPos;
+    if (pos != null && dest != null) _updateMapWithPositions(pos, dest);
   }
 
-  Future<BitmapDescriptor> _svgToMarker(
-    String assetPath, {
-    double size = 48,
-  }) async {
-    final accentColor = Theme.of(context).colorScheme.accentColor;
-    final data = await rootBundle.load(assetPath);
-    final loader = SvgStringLoader(utf8.decode(data.buffer.asUint8List()));
-    final pictureInfo = await vg.loadPicture(loader, null);
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.scale(size / pictureInfo.size.width, size / pictureInfo.size.height);
-    canvas.drawPicture(pictureInfo.picture);
-    canvas.drawColor(accentColor, BlendMode.srcATop);
-    pictureInfo.picture.dispose();
-    final image = await recorder.endRecording().toImage(
-      size.toInt(),
-      size.toInt(),
-    );
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return BitmapDescriptor.bytes(bytes!.buffer.asUint8List());
-  }
+  AppMapMarker _destinationMarker(AppLatLng orderPos) => AppMapMarker(
+    id: 'order_location',
+    position: orderPos,
+    infoWindowTitle: 'serviceLocation'.translate(context: context),
+    googleIcon:
+        _orderIcon ??
+        BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
+    osmChild: LiveMapStyle.destinationWidget(_accent, _destSize),
+  );
+
+  AppMapMarker _technicianMarker(AppLatLng pos) => AppMapMarker(
+    id: 'handyman_location',
+    position: pos,
+    anchor: const Offset(0.5, 0.5),
+    infoWindowTitle: 'handymanLocation'.translate(context: context),
+    googleIcon:
+        _handymanIcon ??
+        BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+    osmChild: LiveMapStyle.technicianWidget(_accent, _techSize),
+  );
 
   @override
   void dispose() {
     _cubit?.onTransientError = null;
     _cubit?.stopPolling();
+    _motion.dispose();
     _mapController?.dispose();
     super.dispose();
   }
 
   void _updateMapWithPositions(AppLatLng handymanPos, AppLatLng orderPos) {
+    _lastHandymanPos = handymanPos;
+    _lastOrderPos = orderPos;
+    final LiveTrackingDataModel? server = _server;
+    final bool hasRoute = server != null && server.hasRoute;
+    final List<AppLatLng> routeAhead = hasRoute
+        ? (_progress..setRoute(server.routePoints)).ahead(handymanPos)
+        : [handymanPos, orderPos];
+    // Like Google Maps: draw the car on the road, not beside it.
+    final AppLatLng carOnMap = hasRoute
+        ? (_progress.snappedCar ?? handymanPos)
+        : handymanPos;
     final markers = <AppMapMarker>[
-      AppMapMarker(
-        id: 'order_location',
-        position: orderPos,
-        infoWindowTitle: 'serviceLocation'.translate(context: context),
-        googleIcon:
-            _orderIcon ??
-            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-        osmChild: CustomSvgPicture(
-          svgImage: AppAssets.customerPin,
-          color: Theme.of(context).colorScheme.accentColor,
-          height: 48,
-          width: 48,
-        ),
-      ),
-      AppMapMarker(
-        id: 'handyman_location',
-        position: handymanPos,
-        anchor: const Offset(0.5, 0.5),
-        infoWindowTitle: 'handymanLocation'.translate(context: context),
-        googleIcon:
-            _handymanIcon ??
-            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-        osmChild: CustomSvgPicture(
-          svgImage: AppAssets.handyman,
-          color: Theme.of(context).colorScheme.accentColor,
-          height: 48,
-          width: 48,
-        ),
-      ),
+      _destinationMarker(orderPos),
+      _technicianMarker(carOnMap),
     ];
 
-    final polylines = <AppMapPolyline>[
-      AppMapPolyline(
-        id: 'tracking_line',
-        points: [handymanPos, orderPos],
-        color: Colors.blue,
-        width: 4,
-      ),
-    ];
+    if (server != null && server.hasCustomerLocation) {
+      markers.add(
+        AppMapMarker(
+          id: 'customer_live_location',
+          position: AppLatLng(server.customerLat!, server.customerLng!),
+          infoWindowTitle: _t('customerLiveLocation', 'Customer (live)'),
+          googleIcon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueGreen,
+          ),
+          osmChild: const Icon(
+            Icons.person_pin_circle,
+            color: Color(0xFF22A447),
+            size: 40,
+          ),
+        ),
+      );
+    }
+
+    final polylines = LiveMapStyle.route(
+      id: 'tracking_line',
+      points: routeAhead,
+      accent: _accent,
+    );
 
     _fitBounds(handymanPos, orderPos);
 
@@ -195,44 +233,97 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     });
   }
 
+  String _t(String key, String fallback) {
+    final String value = key.translate(context: context);
+    return (value.isEmpty || value == key) ? fallback : value;
+  }
+
+  /// "Arriving in ~8 min · 4.4 km" (+ whether the customer shares their position).
+  Widget _etaBanner() {
+    final LiveTrackingDataModel? d = _server;
+    if (d == null || (d.etaMinutes == null && !d.hasCustomerLocation))
+      return const SizedBox.shrink();
+    final List<String> parts = [
+      if (d.etaMinutes != null)
+        '${_t('arrivingIn', 'Arriving in')} ~${d.etaMinutes} ${_t('minLbl', 'min')}',
+      if (d.distanceMeters != null)
+        '${(d.distanceMeters! / 1000).toStringAsFixed(1)} ${_t('kmLbl', 'km')}',
+    ];
+    return PositionedDirectional(
+      top: 12,
+      start: 12,
+      end: 12,
+      child: CustomContainer(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        borderRadius: 12,
+        color: context.colorScheme.secondaryColor,
+        child: Row(
+          children: [
+            Icon(
+              Icons.directions_car_rounded,
+              color: Theme.of(context).colorScheme.accentColor,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (parts.isNotEmpty)
+                    CustomText(
+                      parts.join(' \u00B7 '),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  CustomText(
+                    d.hasCustomerLocation
+                        ? _t(
+                            'customerSharingLocation',
+                            'Customer is sharing their live location',
+                          )
+                        : _t(
+                            'customerNotSharingLocation',
+                            'Customer location: service address',
+                          ),
+                    fontSize: 12,
+                    color: context.colorScheme.lightGreyColor,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _updateMap(LiveTrackingDataModel data) {
+    _server = data;
     final orderPos = AppLatLng(data.orderLat, data.orderLng);
 
     if (data.hasHandymanLocation) {
-      _updateMapWithPositions(
-        AppLatLng(data.handymanLat!, data.handymanLng!),
-        orderPos,
-      );
+      _moveCar(AppLatLng(data.handymanLat!, data.handymanLng!), orderPos);
+      // New route / ETA / customer position: redraw where the car is shown.
+      final AppLatLng? shown = _motion.position;
+      if (shown != null) _updateMapWithPositions(shown, orderPos);
     } else {
       setState(() {
         _markers
           ..clear()
-          ..add(
-            AppMapMarker(
-              id: 'order_location',
-              position: orderPos,
-              infoWindowTitle: 'serviceLocation'.translate(context: context),
-              googleIcon:
-                  _orderIcon ??
-                  BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueBlue,
-                  ),
-              osmChild: CustomSvgPicture(
-                svgImage: AppAssets.customerPin,
-                color: Theme.of(context).colorScheme.accentColor,
-                height: 48,
-                width: 48,
-              ),
-            ),
-          );
+          ..add(_destinationMarker(orderPos));
         _polylines.clear();
       });
       _mapController?.animateTo(orderPos, zoom: 14);
     }
   }
 
+  /// Frames both points once; later real-time moves keep the user's zoom.
+  bool _framed = false;
+
   void _fitBounds(AppLatLng a, AppLatLng b) {
-    _mapController?.fitBounds(a, b, padding: 80);
+    if (_framed || _mapController == null) return;
+    _framed = true;
+    _mapController!.fitBounds(a, b, padding: 80);
   }
 
   @override
@@ -277,79 +368,89 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
         ? AppLatLng(widget.orderLat!, widget.orderLng!)
         : null;
 
-    return BlocConsumer<HandymanLiveTrackingCubit, HandymanLiveTrackingState>(
-      listener: (context, state) {
-        if (state is HandymanLiveTrackingActive && state.hasPosition) {
-          final handymanPos = AppLatLng(state.latitude!, state.longitude!);
-          if (orderPos != null) {
-            _updateMapWithPositions(handymanPos, orderPos);
-          } else {
-            _updateHandymanOnly(handymanPos);
-          }
-        }
+    return BlocListener<GetLiveTrackingDataCubit, GetLiveTrackingDataState>(
+      listener: (context, serverState) {
+        if (serverState is! GetLiveTrackingDataSuccess) return;
+        setState(() => _server = serverState.data);
+        final AppLatLng? pos = _motion.position;
+        if (pos != null && orderPos != null)
+          _updateMapWithPositions(pos, orderPos);
       },
-      builder: (context, state) {
-        final hasPosition =
-            state is HandymanLiveTrackingActive && state.hasPosition;
+      child: BlocConsumer<HandymanLiveTrackingCubit, HandymanLiveTrackingState>(
+        listener: (context, state) {
+          if (state is HandymanLiveTrackingActive && state.hasPosition) {
+            final handymanPos = AppLatLng(state.latitude!, state.longitude!);
+            if (orderPos != null) {
+              _moveCar(handymanPos, orderPos);
+            } else {
+              _updateHandymanOnly(handymanPos);
+            }
+          }
+        },
+        builder: (context, state) {
+          final hasPosition =
+              state is HandymanLiveTrackingActive && state.hasPosition;
 
-        final initialCenter = hasPosition
-            ? AppLatLng(state.latitude!, state.longitude!)
-            : orderPos ?? const AppLatLng(0, 0);
-        final initialZoom = hasPosition || orderPos != null ? 14.0 : 2.0;
+          final initialCenter = hasPosition
+              ? AppLatLng(state.latitude!, state.longitude!)
+              : orderPos ?? const AppLatLng(0, 0);
+          final initialZoom = hasPosition || orderPos != null ? 14.0 : 2.0;
 
-        return Stack(
-          children: [
-            AppMapView(
-              initialCenter: initialCenter,
-              initialZoom: initialZoom,
-              markers: _markers,
-              polylines: _polylines,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: true,
-              onMapReady: (controller) {
-                _mapController = controller;
-                if (hasPosition) {
-                  final handymanPos = AppLatLng(
-                    state.latitude!,
-                    state.longitude!,
-                  );
-                  if (orderPos != null) {
-                    _updateMapWithPositions(handymanPos, orderPos);
-                  } else {
-                    _updateHandymanOnly(handymanPos);
+          return Stack(
+            children: [
+              AppMapView(
+                initialCenter: initialCenter,
+                initialZoom: initialZoom,
+                markers: _markers,
+                polylines: _polylines,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: true,
+                onMapReady: (controller) {
+                  _mapController = controller;
+                  if (hasPosition) {
+                    final handymanPos = AppLatLng(
+                      state.latitude!,
+                      state.longitude!,
+                    );
+                    if (orderPos != null) {
+                      _moveCar(handymanPos, orderPos);
+                    } else {
+                      _updateHandymanOnly(handymanPos);
+                    }
                   }
-                }
-              },
-            ),
-            if (!hasPosition)
-              Positioned(
-                bottom: 20,
-                left: 20,
-                right: 20,
-                child: CustomContainer(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  borderRadius: 8,
-                  color: context.colorScheme.secondaryColor,
-                  child: Row(
-                    children: [
-                      const Icon(Icons.location_searching, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: CustomText(
-                          'waitingForLocation'.translate(context: context),
-                          fontSize: 13,
+                },
+              ),
+              if (!hasPosition)
+                Positioned(
+                  bottom: 20,
+                  left: 20,
+                  right: 20,
+                  child: CustomContainer(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    borderRadius: 8,
+                    color: context.colorScheme.secondaryColor,
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_searching, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: CustomText(
+                            'waitingForLocation'.translate(context: context),
+                            fontSize: 13,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-          ],
-        );
-      },
+              _etaBanner(),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -357,24 +458,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     setState(() {
       _markers
         ..clear()
-        ..add(
-          AppMapMarker(
-            id: 'handyman_location',
-            position: handymanPos,
-            anchor: const Offset(0.5, 0.5),
-            googleIcon:
-                _handymanIcon ??
-                BitmapDescriptor.defaultMarkerWithHue(
-                  BitmapDescriptor.hueOrange,
-                ),
-            osmChild: CustomSvgPicture(
-              svgImage: AppAssets.handyman,
-              color: Theme.of(context).colorScheme.accentColor,
-              height: 48,
-              width: 48,
-            ),
-          ),
-        );
+        ..add(_technicianMarker(handymanPos));
       _polylines.clear();
     });
     _mapController?.animateTo(handymanPos, zoom: 14);
@@ -426,6 +510,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
               CustomCircularProgressIndicator(
                 color: Theme.of(context).colorScheme.accentColor,
               ),
+            _etaBanner(),
             if (state is GetLiveTrackingDataSuccess &&
                 !state.data.hasHandymanLocation)
               Positioned(

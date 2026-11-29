@@ -7,11 +7,15 @@ class AssignHandymanBottomSheet extends StatefulWidget {
     required this.orderId,
     required this.assignableHandymen,
     required this.alreadyAssignedIds,
+    this.isInstant = false,
   });
 
   final String orderId;
   final List<AssignedHandymanModel> assignableHandymen;
   final List<String> alreadyAssignedIds;
+
+  /// Instant order: rows show distance + ETA and the nearest one is highlighted.
+  final bool isInstant;
 
   @override
   State<AssignHandymanBottomSheet> createState() =>
@@ -40,11 +44,42 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
     super.dispose();
   }
 
+  String _t(String key, String fallback) {
+    final String value = key.translate(context: context);
+    return (value.isEmpty || value == key) ? fallback : value;
+  }
+
+  String _name(AssignedHandymanModel h) =>
+      h.isOwner ? _t('meOwnerLbl', 'Me (Owner)') : h.username;
+
+  /// Status text + colour for the live list.
+  (String, Color)? _status(AssignedHandymanModel h) {
+    switch (h.workerStatus) {
+      case 'free':
+        return (_t('statusFree', 'Available'), const Color(0xFF22A447));
+      case 'busy':
+        return (_t('statusBusy', 'Busy'), Colors.orange);
+      case 'no_gps':
+        return (_t('statusNoGps', 'No live location'), const Color(0xFF6B7280));
+      case 'offline':
+        return (_t('offlineLbl', 'Offline'), const Color(0xFF9CA3AF));
+    }
+    return null;
+  }
+
+  String? _distanceEta(AssignedHandymanModel h) {
+    final List<String> parts = [
+      if (h.distanceKm != null) '${h.distanceKm} ${_t('kmLbl', 'km')}',
+      if (h.hasEta) '${h.etaMin}–${h.etaMax} ${_t('minLbl', 'min')}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   List<AssignedHandymanModel> get _filtered {
     final String query = _searchQuery.toLowerCase();
     if (query.isEmpty) return widget.assignableHandymen;
     return widget.assignableHandymen
-        .where((h) => h.username.toLowerCase().contains(query))
+        .where((h) => _name(h).toLowerCase().contains(query))
         .toList();
   }
 
@@ -106,11 +141,14 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                             final bool alreadyAssigned = widget
                                 .alreadyAssignedIds
                                 .contains(h.id);
+                            final bool disabled = alreadyAssigned || !h.canBeAssigned;
                             final bool isSelected = _selectedIds.contains(h.id);
+                            final (String, Color)? status = _status(h);
+                            final String? distanceEta = _distanceEta(h);
                             return Opacity(
-                              opacity: alreadyAssigned ? 0.4 : 1.0,
+                              opacity: disabled ? 0.4 : 1.0,
                               child: CustomInkWellContainer(
-                                onTap: alreadyAssigned
+                                onTap: disabled
                                     ? null
                                     : () => _toggleSelection(h.id),
                                 child: Row(
@@ -121,8 +159,8 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                                         context,
                                       ).colorScheme.accentColor,
                                       child: CustomText(
-                                        h.username.isNotEmpty
-                                            ? h.username[0].toUpperCase()
+                                        _name(h).isNotEmpty
+                                            ? _name(h)[0].toUpperCase()
                                             : '?',
                                         color: AppColors.whiteColors,
                                         fontSize: 13,
@@ -136,12 +174,47 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                                             CrossAxisAlignment.start,
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          CustomText(
-                                            h.username,
-                                            color:
-                                                context.colorScheme.blackColor,
-                                            fontSize: 14,
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: CustomText(
+                                                  _name(h),
+                                                  color: context.colorScheme.blackColor,
+                                                  fontSize: 14,
+                                                  maxLines: 1,
+                                                ),
+                                              ),
+                                              if (h.isNearest && widget.isInstant) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF22A447).withValues(alpha: 0.12),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                  ),
+                                                  child: CustomText(
+                                                    _t('nearestLbl', 'Nearest'),
+                                                    color: const Color(0xFF22A447),
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
                                           ),
+                                          if (status != null || (widget.isInstant && distanceEta != null))
+                                            Padding(
+                                              padding: const EdgeInsets.only(top: 2),
+                                              child: CustomText(
+                                                [
+                                                  if (status != null) status.$1,
+                                                  if (widget.isInstant && distanceEta != null) distanceEta,
+                                                ].join(' · '),
+                                                color: status?.$2 ?? context.colorScheme.lightGreyColor,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
                                           if (h.hasConflict)
                                             CustomText(
                                               'handymanHasConflict'.translate(
@@ -157,7 +230,7 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                                     CustomCheckBox(
                                       value: isSelected || alreadyAssigned,
                                       onChanged: (_) {
-                                        if (!alreadyAssigned) {
+                                        if (!disabled) {
                                           _toggleSelection(h.id);
                                         }
                                       },

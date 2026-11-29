@@ -37,6 +37,13 @@ Future<void> _initServices() async {
 
   await Hive.initFlutter();
   await HiveRepository.init();
+  // Technician / working owner who was online: keep sharing GPS (also after
+  // an iOS relaunch triggered by a significant location change).
+  if (HiveRepository.getUserToken.isNotEmpty) {
+    unawaited(WorkerLocationService.resumeIfEnabled());
+  } else {
+    unawaited(WorkerLocationService.clearOnLogout());
+  }
   await AppLocalization.preloadBundled();
   await orientation;
 }

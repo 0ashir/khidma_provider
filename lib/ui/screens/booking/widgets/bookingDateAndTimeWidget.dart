@@ -1,4 +1,5 @@
 import '../../../../app/generalImports.dart';
+import 'package:edemand_partner/ui/widgets/bookingAddressText.dart';
 
 class BookingDateAndTimeWidget extends StatelessWidget {
   const BookingDateAndTimeWidget({super.key, required this.bookingsModel});
@@ -44,7 +45,12 @@ class BookingDateAndTimeWidget extends StatelessWidget {
                     width: 16,
                   ),
                   const SizedBox(width: 5),
-                  Expanded(child: CustomText(bookingsModel.address ?? '')),
+                  Expanded(
+                    child: BookingAddressText(
+                      bookingsModel.address ?? '',
+                      color: context.colorScheme.blackColor,
+                    ),
+                  ),
                 ],
               ),
             ),

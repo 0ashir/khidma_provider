@@ -8,12 +8,14 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Live tracking is foreground-only (no foregroundNotificationConfig), so the
-         location service is never started in the foreground. Remove the permission
-         to satisfy Play's foreground service permission policy. -->
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE_LOCATION"
-        tools:node="remove" />
+    <!-- Technicians / working owners share their location while Online, also in the
+         background, from a foreground service with a visible notification
+         (flutter_background_service). Needs the Play Console background-location
+         and foreground-service (location) declarations. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
 
     <queries>
@@ -88,6 +90,12 @@
         <service
             android:name="com.baseflow.geolocator.GeolocatorLocationService"
             tools:remove="android:foregroundServiceType" />
+        <!-- Background location sharing service: foreground type "location". -->
+        <service
+            android:name="id.flutter.flutter_background_service.BackgroundService"
+            android:foregroundServiceType="location"
+            android:exported="false"
+            tools:replace="android:exported" />
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

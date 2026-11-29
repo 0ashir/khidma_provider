@@ -8,10 +8,15 @@ class CalenderBottomSheet extends StatefulWidget {
     super.key,
     required this.advanceBookingDays,
     this.customJobRequestId,
+    this.firstDayOffset = 0,
   });
 
   final String advanceBookingDays;
   final String? customJobRequestId;
+
+  /// Days from today the first selectable date starts at (1 = tomorrow,
+  /// used by "Suggest another time").
+  final int firstDayOffset;
 
   @override
   State<CalenderBottomSheet> createState() => _CalenderBottomSheetState();
@@ -47,7 +52,7 @@ class _CalenderBottomSheetState extends State<CalenderBottomSheet>
   @override
   void initState() {
     super.initState();
-    selectedDate = DateTime.now();
+    selectedDate = DateTime.now().add(Duration(days: widget.firstDayOffset));
 
     Future.delayed(Duration.zero).then((value) {
       fetchTimeSlots();
@@ -132,7 +137,7 @@ class _CalenderBottomSheetState extends State<CalenderBottomSheet>
                         int.parse(widget.advanceBookingDays),
                         (index) {
                           final DateTime date = DateTime.now().add(
-                            Duration(days: index),
+                            Duration(days: index + widget.firstDayOffset),
                           );
                           final String day = listOfDay[date.weekday - 1]
                               .translate(context: context);

@@ -34,13 +34,22 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   bool _teamLoaded = false;
   final Set<String> _togglingIds = {};
 
+  /// "Owner works as technician" (null until loaded / older server).
+  final OwnerTechnicianRepository _ownerRepository = OwnerTechnicianRepository();
+  OwnerTechnicianStatus? _owner;
+  bool _ownerBusy = false;
+  static bool _ownerLocationAsked = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     refresh();
     _teamRefreshTimer = Timer.periodic(_teamRefreshInterval, (_) {
-      if (_togglingIds.isEmpty) _loadTeam();
+      if (_togglingIds.isEmpty) {
+        _loadTeam();
+        _refreshProviderStatus();
+      }
     });
   }
 
@@ -48,7 +57,15 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _togglingIds.isEmpty) {
       _loadTeam();
+      _refreshProviderStatus();
     }
+  }
+
+  /// The server moves the provider Online/Offline with the team (a handyman
+  /// going online, the last one going offline, the owner toggle), so the
+  /// provider switch re-reads it after team changes.
+  void _refreshProviderStatus() {
+    if (!_statusCubit.state.isUpdating) _statusCubit.fetch();
   }
 
   @override
@@ -62,7 +79,66 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   /// Reloads both the provider status and the team list.
   Future<void> refresh() async {
     _statusCubit.fetch();
+    unawaited(_loadOwner());
     await _loadTeam();
+  }
+
+  Future<void> _loadOwner() async {
+    try {
+      final OwnerTechnicianStatus status = await _ownerRepository.fetch();
+      if (!mounted || _ownerBusy) return;
+      setState(() => _owner = status);
+      _syncOwnerSharing(status);
+    } catch (_) {
+      // Older server without the feature: the section simply stays hidden.
+    }
+  }
+
+  void _syncOwnerSharing(OwnerTechnicianStatus status) {
+    if (status.enabled && status.online) {
+      if (!_ownerLocationAsked) {
+        _ownerLocationAsked = true;
+        unawaited(LocationPermissionHelper.startSharing(context));
+      } else {
+        unawaited(LocationPermissionHelper.startSharingSilently(context));
+      }
+    } else {
+      unawaited(WorkerLocationService.stop());
+    }
+  }
+
+  Future<void> _updateOwner(Future<OwnerTechnicianStatus> Function() call, String okMessage) async {
+    if (_ownerBusy) return;
+    setState(() => _ownerBusy = true);
+    try {
+      final OwnerTechnicianStatus status = await call();
+      if (!mounted) return;
+      setState(() => _owner = status);
+      _refreshProviderStatus();
+      if (status.enabled && status.online) {
+        unawaited(LocationPermissionHelper.startSharing(context));
+      } else {
+        unawaited(WorkerLocationService.stop());
+      }
+      UiUtils.showMessage(context, okMessage, ToastificationType.success);
+    } catch (e) {
+      if (!mounted) return;
+      UiUtils.showMessage(context, e.toString(), ToastificationType.error);
+    } finally {
+      if (mounted) setState(() => _ownerBusy = false);
+    }
+  }
+
+  /// The "Me (Owner)" switch: ON = the owner works as a technician and is
+  /// online (keeps the provider online with no handyman), OFF = neither.
+  void _toggleOwnerMe() {
+    final bool enable = !(_owner?.enabled ?? false);
+    _updateOwner(
+      () => _ownerRepository.setEnabled(enable),
+      enable
+          ? _t('ownerNowOnline', 'You are now online as a technician')
+          : _t('ownerNowOffline', 'You are now offline as a technician'),
+    );
   }
 
   Future<void> _loadTeam() async {
@@ -119,6 +195,7 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     try {
       await _repository.setHandymanOnline(handyman.id, online: goOnline);
       if (!mounted) return;
+      _refreshProviderStatus();
       if (goOnline && !handyman.isActive) {
         // Keep the Manage Handymen list in sync with the re-activation.
         context.read<FetchHandymenCubit>().setActive(handyman.id, 1);
@@ -144,8 +221,8 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     }
   }
 
-  void _onProviderSwitch(bool currentlyOnline) {
-    _statusCubit.setOnline(!currentlyOnline);
+  void _onSwitch(BookingSwitch which, bool currentlyOn) {
+    _statusCubit.setSwitch(which, !currentlyOn);
   }
 
   @override
@@ -158,6 +235,7 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
             if (state is HandymanToggleSuccess &&
                 state.kind == HandymanToggleKind.status) {
               _setActiveLocally(state.id, state.value);
+              _refreshProviderStatus();
             }
           },
         ),
@@ -191,53 +269,164 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     );
   }
 
+  /// "Instant Bookings" and "Scheduled Bookings" switches (client design):
+  /// each works on its own; both OFF = no new bookings.
   Widget _buildProviderRow() {
     return BlocBuilder<ProviderOnlineStatusCubit, ProviderOnlineStatusState>(
       bloc: _statusCubit,
       builder: (context, state) {
-        final bool? online = state.isOnline;
-        return Row(
+        return Column(
           children: [
-            Expanded(
-              child: CustomText(
-                _t('providerStatusLbl', 'Provider status'),
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: context.colorScheme.blackColor,
-              ),
+            _bookingSwitchRow(
+              state,
+              BookingSwitch.instant,
+              Icons.bolt_rounded,
+              _t('instantBookingsLbl', 'Instant Bookings'),
+              _t('instantBookingsHint', 'Based on team availability'),
             ),
-            if (online != null) ...[
-              CustomText(
-                online
-                    ? _t('onlineLbl', 'Online')
-                    : _t('offlineLbl', 'Offline'),
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: online ? _green : _grey,
-              ),
-              const SizedBox(width: 8),
-              StatusPillSwitch(
-                value: online,
-                width: 52,
-                height: 28,
-                onText: _t('onToggleLbl', 'ON'),
-                offText: _t('offToggleLbl', 'OFF'),
-                isBusy: state.isUpdating,
-                onTap: () => _onProviderSwitch(online),
-              ),
-            ] else
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+            Divider(
+              height: 20,
+              thickness: 0.8,
+              color: context.colorScheme.lightGreyColor.withAlpha(60),
+            ),
+            _bookingSwitchRow(
+              state,
+              BookingSwitch.scheduled,
+              Icons.calendar_month_rounded,
+              _t('scheduledBookingsLbl', 'Scheduled Bookings'),
+              _t('scheduledBookingsHint', 'Tomorrow & next 7 days'),
+            ),
           ],
         );
       },
     );
   }
 
+  Widget _bookingSwitchRow(
+    ProviderOnlineStatusState state,
+    BookingSwitch which,
+    IconData icon,
+    String title,
+    String hint,
+  ) {
+    final bool? on = state.valueOf(which);
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: _green.withAlpha(28),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: _green, size: 24),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomText(
+                title,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: context.colorScheme.blackColor,
+                maxLines: 1,
+              ),
+              const SizedBox(height: 2),
+              CustomText(
+                hint,
+                fontSize: 12,
+                color: context.colorScheme.lightGreyColor,
+                maxLines: 1,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (on != null)
+          StatusPillSwitch(
+            value: on,
+            width: 60,
+            height: 30,
+            onText: _t('onToggleLbl', 'ON'),
+            offText: _t('offToggleLbl', 'OFF'),
+            isBusy: state.updating == which,
+            onTap: () => _onSwitch(which, on),
+          )
+        else
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildOwnerMember(OwnerTechnicianStatus owner) {
+    final bool online = owner.enabled;
+    return SizedBox(
+      width: 80,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          StatusPillSwitch(
+            value: online,
+            width: 40,
+            height: 20,
+            onText: _t('onToggleLbl', 'ON'),
+            offText: _t('offToggleLbl', 'OFF'),
+            isBusy: _ownerBusy,
+            onTap: _toggleOwnerMe,
+          ),
+          const SizedBox(height: 5),
+          CustomText(
+            _t('meOwnerLbl', 'Me (Owner)'),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            color: context.colorScheme.blackColor,
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(color: online ? _green : _grey, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: CustomText(
+                  online ? _t('onlineLbl', 'Online') : _t('offlineLbl', 'Offline'),
+                  fontSize: 10,
+                  maxLines: 1,
+                  color: context.colorScheme.lightGreyColor,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTeam() {
+    // "Me (Owner)" is always in the team (null only on an older server).
+    final bool showOwner = _owner != null;
+    final Widget addTeamHint = GestureDetector(
+      onTap: () => Navigator.of(context)
+          .pushNamed(Routes.manageHandymen)
+          .then((_) => _loadTeam()),
+      child: CustomText(
+        _t('noTeamMembersLbl', 'No handymen yet. Tap to add your team.'),
+        fontSize: 12,
+        color: context.colorScheme.lightGreyColor,
+      ),
+    );
     final String lang = HiveRepository.getCurrentLanguage()?.languageCode ?? 'en';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,23 +449,14 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
               ),
             ),
           )
-        else if (_team.isEmpty)
-          GestureDetector(
-            onTap: () => Navigator.of(context)
-                .pushNamed(Routes.manageHandymen)
-                .then((_) => _loadTeam()),
-            child: CustomText(
-              _t('noTeamMembersLbl', 'No handymen yet. Tap to add your team.'),
-              fontSize: 12,
-              color: context.colorScheme.lightGreyColor,
-            ),
-          )
-        else
+        else if (_team.isEmpty && !showOwner)
+          addTeamHint
+        else ...[
           SizedBox(
             height: 58,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _team.length,
+              itemCount: _team.length + (showOwner ? 1 : 0),
               separatorBuilder: (_, __) => VerticalDivider(
                 width: 14,
                 thickness: 0.8,
@@ -284,10 +464,20 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
                 endIndent: 4,
                 color: context.colorScheme.lightGreyColor.withAlpha(60),
               ),
-              itemBuilder: (context, index) =>
-                  _buildMember(_team[index], lang),
+              itemBuilder: (context, index) {
+                if (showOwner) {
+                  if (index == 0) return _buildOwnerMember(_owner!);
+                  return _buildMember(_team[index - 1], lang);
+                }
+                return _buildMember(_team[index], lang);
+              },
             ),
           ),
+          if (_team.isEmpty) ...[
+            const SizedBox(height: 6),
+            addTeamHint,
+          ],
+        ],
       ],
     );
   }

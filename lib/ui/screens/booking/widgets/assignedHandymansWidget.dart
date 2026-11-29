@@ -18,18 +18,21 @@ class AssignedHandymansWidget extends StatelessWidget {
 
     final List<AssignedHandymanModel> assignedHandymen =
         bookingsModel.assignedHandymen ?? [];
-    final List<AssignedHandymanModel> assignableHandymen =
-        bookingsModel.assignableHandymen ?? [];
+    final List<AssignedHandymanModel> assignableHandymen = _candidates;
 
     if (assignableHandymen.isEmpty) return false;
 
     final Set<String> assignedIds = assignedHandymen.map((h) => h.id).toSet();
     final bool hasUnassignedHandyman = assignableHandymen.any(
-      (h) => !assignedIds.contains(h.id),
+      (h) => !assignedIds.contains(h.id) && h.canBeAssigned,
     );
 
     return hasUnassignedHandyman;
   }
+
+  /// Live list (status, distance, ETA, owner) from newer servers, else the old list.
+  List<AssignedHandymanModel> get _candidates =>
+      bookingsModel.techniciansForAssignment ?? bookingsModel.assignableHandymen ?? [];
 
   bool get _canUnassign =>
       const ['confirmed', 'rescheduled'].contains(bookingsModel.status);
@@ -46,8 +49,7 @@ class AssignedHandymansWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<AssignedHandymanModel> assignedHandymen =
         bookingsModel.assignedHandymen ?? [];
-    final List<AssignedHandymanModel> assignableHandymen =
-        bookingsModel.assignableHandymen ?? [];
+    final List<AssignedHandymanModel> assignableHandymen = _candidates;
 
     return CustomContainer(
       width: double.infinity,
@@ -99,6 +101,7 @@ class AssignedHandymansWidget extends StatelessWidget {
                   child: AssignHandymanBottomSheet(
                     orderId: bookingsModel.id ?? '',
                     assignableHandymen: assignableHandymen,
+                    isInstant: bookingsModel.isInstant,
                     alreadyAssignedIds: assignedHandymen
                         .map((h) => h.id)
                         .toList(),

@@ -44,20 +44,25 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Allow permission to click photos from your device to update your profile</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Location is required to fetch location of Service provider to make user experience better</string>
+	<string>Khidma Plus uses your location while you are online so customers can see how fast you can arrive and your company can assign you the nearest jobs. It is never shared while you are offline.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>Location is required to fetch location of Service provider to make user experience better</string>
+	<string>Khidma Plus uses your location while you are online so customers can see how fast you can arrive and your company can assign you the nearest jobs. It is never shared while you are offline.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Location is required to fetch location of Service provider to make user experience better</string>
+	<string>Khidma Plus uses your location while you are online so customers can see how fast you can arrive and your company can assign you the nearest jobs. It is never shared while you are offline.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>This application needs to use to capture audio for image picker plugin</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Grant permission to access your photos so you can upload pictures from your library to update your documents and profile image.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>dev.flutter.background.refresh</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>location</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UILaunchStoryboardName</key>

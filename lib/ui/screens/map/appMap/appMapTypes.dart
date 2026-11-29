@@ -43,10 +43,16 @@ class AppMapPolyline {
     required this.points,
     required this.color,
     this.width = 3,
+    this.borderColor,
+    this.borderWidth = 0,
   });
 
   final String id;
   final List<AppLatLng> points;
   final Color color;
   final double width;
+
+  /// Optional outline drawn under the line (navigation-style casing).
+  final Color? borderColor;
+  final double borderWidth;
 }

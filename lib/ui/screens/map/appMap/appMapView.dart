@@ -100,18 +100,39 @@ class _AppMapViewState extends State<AppMapView> {
         )
         .toSet();
 
-    final polylines = widget.polylines
-        .map(
-          (p) => gmaps.Polyline(
-            polylineId: gmaps.PolylineId(p.id),
-            points: p.points
-                .map((pt) => gmaps.LatLng(pt.latitude, pt.longitude))
-                .toList(),
-            color: p.color,
-            width: p.width.round(),
+    final polylines = <gmaps.Polyline>{};
+    for (final p in widget.polylines) {
+      final points = p.points
+          .map((pt) => gmaps.LatLng(pt.latitude, pt.longitude))
+          .toList();
+      // Google Maps has no line border: draw a wider casing line underneath.
+      if (p.borderColor != null && p.borderWidth > 0) {
+        polylines.add(
+          gmaps.Polyline(
+            polylineId: gmaps.PolylineId('${p.id}_casing'),
+            points: points,
+            color: p.borderColor!,
+            width: (p.width + p.borderWidth * 2).round(),
+            startCap: gmaps.Cap.roundCap,
+            endCap: gmaps.Cap.roundCap,
+            jointType: gmaps.JointType.round,
+            zIndex: 1,
           ),
-        )
-        .toSet();
+        );
+      }
+      polylines.add(
+        gmaps.Polyline(
+          polylineId: gmaps.PolylineId(p.id),
+          points: points,
+          color: p.color,
+          width: p.width.round(),
+          startCap: gmaps.Cap.roundCap,
+          endCap: gmaps.Cap.roundCap,
+          jointType: gmaps.JointType.round,
+          zIndex: 2,
+        ),
+      );
+    }
 
     return gmaps.GoogleMap(
       style: widget.googleMapStyle,
@@ -176,6 +197,8 @@ class _AppMapViewState extends State<AppMapView> {
                 .toList(),
             color: p.color,
             strokeWidth: p.width,
+            borderColor: p.borderColor ?? const Color(0x00000000),
+            borderStrokeWidth: p.borderColor == null ? 0 : p.borderWidth,
           ),
         )
         .toList();

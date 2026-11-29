@@ -6,7 +6,7 @@ description: Khidma Provider application.
 
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 8.2.3+109
+version: 8.2.4+110
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -91,6 +91,8 @@ dependencies:
   flutter_localization: ^0.4.1
   path_provider: ^2.1.5
   timeago: ^3.7.1
+  flutter_background_service: ^5.1.0
+  firebase_database: ^12.6.1
 
   # cupertino_icons: ^1.0.2
 

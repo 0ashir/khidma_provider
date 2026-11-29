@@ -1001,5 +1001,9 @@
   "accept": "Accept",
   "reject": "Reject",
   "handymanSetOnline": "Handyman is now online",
-  "handymanSetOffline": "Handyman is now offline"
+  "handymanSetOffline": "Handyman is now offline",
+  "customerLiveLocation": "Customer (live)",
+  "arrivingIn": "Arriving in",
+  "customerSharingLocation": "Customer is sharing their live location",
+  "customerNotSharingLocation": "Customer location: service address"
 }

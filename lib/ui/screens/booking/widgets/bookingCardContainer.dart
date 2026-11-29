@@ -1,4 +1,5 @@
 import 'package:edemand_partner/ui/widgets/bottomSheets/layouts/cancelReasonBottomSheet.dart';
+import 'package:edemand_partner/ui/widgets/bookingAddressText.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/generalImports.dart';
@@ -198,7 +199,11 @@ class _BookingCardContainerState extends State<BookingCardContainer> {
                   ),
                   const SizedBox(width: 5),
                   Expanded(
-                    child: CustomText(bookingModel!.address ?? '', maxLines: 1),
+                    child: BookingAddressText(
+                      bookingModel!.address ?? '',
+                      color: context.colorScheme.blackColor,
+                      maxLines: 1,
+                    ),
                   ),
                 ],
               ),

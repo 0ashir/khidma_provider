@@ -144,6 +144,16 @@ class BookingsModel {
       assignedHandymen = [];
     }
 
+    techniciansForAssignment = json['technicians_for_assignment'] is List
+        ? (json['technicians_for_assignment'] as List)
+            .map((e) => AssignedHandymanModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : null;
+    bookingMode = json['booking_mode']?.toString();
+    instantEtaMin = int.tryParse(json['instant_eta_min']?.toString() ?? '');
+    instantEtaMax = int.tryParse(json['instant_eta_max']?.toString() ?? '');
+    suggestedDate = _nonEmpty(json['suggested_date']);
+    suggestedTime = _nonEmpty(json['suggested_time']);
     if (json['assignable_handymen'] != null) {
       assignableHandymen = (json['assignable_handymen'] as List)
           .map(
@@ -232,6 +242,29 @@ class BookingsModel {
   String? cancelAdditionalInfo;
   List<AssignedHandymanModel>? assignedHandymen;
   List<AssignedHandymanModel>? assignableHandymen;
+
+  /// Newer server: every technician (and the working owner) with live status,
+  /// distance and ETA, nearest first for instant orders.
+  List<AssignedHandymanModel>? techniciansForAssignment;
+
+  /// instant | scheduled | null (older orders).
+  String? bookingMode;
+  int? instantEtaMin;
+  int? instantEtaMax;
+
+  bool get isInstant => bookingMode == 'instant';
+
+  /// "Suggest another time": provider-local date (Y-m-d) / time (H:i:s) the
+  /// provider proposed; the booking stays awaiting until the customer accepts.
+  String? suggestedDate;
+  String? suggestedTime;
+  bool get hasSuggestedTime =>
+      status == 'awaiting' && suggestedDate != null && suggestedTime != null;
+
+  static String? _nonEmpty(dynamic v) {
+    final String s = v?.toString() ?? '';
+    return (s.isEmpty || s == 'null') ? null : s;
+  }
   List<BookingFee>? fees;
   TaxBreakdown? taxBreakdown;
   String? visitingChargesTax;

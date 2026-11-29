@@ -197,6 +197,7 @@ class BookingDetailsState extends State<BookingDetails> {
         if (state is FetchBookingsSuccess && state.bookings.isNotEmpty) {
           currentBookingModel = state.bookings.first;
           _initializeWithModel();
+          _syncLocationSharing(currentBookingModel!);
           setState(() {});
         }
       },
@@ -419,10 +420,10 @@ class BookingDetailsState extends State<BookingDetails> {
     bool isDoorstep,
   ) {
     switch (currentStatusValue) {
-      case '1': // awaiting
+      case '1': // awaiting: a new request waits for the provider's answer
         return [
-          {'value': '2', 'title': 'confirm'.translate(context: context)},
-          {'value': '9', 'title': 'cancel'.translate(context: context)},
+          {'value': '2', 'title': _tr('acceptBookingLbl', 'Accept')},
+          {'value': '9', 'title': _tr('declineBookingLbl', 'Decline')},
         ];
       case '2': // confirmed
         return [
@@ -470,6 +471,109 @@ class BookingDetailsState extends State<BookingDetails> {
       default:
         return [];
     }
+  }
+
+  String _tr(String key, String fallback) {
+    final String value = key.translate(context: context);
+    return (value.isEmpty || value == key) ? fallback : value;
+  }
+
+  /// "Suggest another time": pick a date (tomorrow .. +7 days) and a free
+  /// slot; the booking stays pending until the customer accepts it.
+  Future<void> _suggestAnotherTime(BookingsModel model) async {
+    final Map? result = await UiUtils.showModelBottomSheets(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: true,
+      child: CustomContainer(
+        height: context.screenHeight * 0.7,
+        borderRadiusStyle: const BorderRadius.only(
+          topRight: Radius.circular(UiUtils.borderRadiusOf20),
+          topLeft: Radius.circular(UiUtils.borderRadiusOf20),
+        ),
+        child: CalenderBottomSheet(
+          advanceBookingDays: '7',
+          firstDayOffset: 1,
+          customJobRequestId: model.customJobRequestId,
+        ),
+      ),
+    );
+    final DateTime? date = result?['selectedDate'] as DateTime?;
+    final String? time = result?['selectedTime'] as String?;
+    if (date == null || time == null || !mounted) return;
+
+    setState(() => _loadingButtonValue = 'suggest');
+    try {
+      final String day = date.toString().split(' ')[0];
+      final Map<String, dynamic> response = await ApiClient.post(
+        url: ApiUrl.suggestBookingTime,
+        parameter: {'order_id': model.id ?? '', 'date': day, 'time': time},
+        useAuthToken: true,
+      );
+      if (response['error'] == true) {
+        throw ApiException(response['message'].toString());
+      }
+      final data = response['data'];
+      (currentBookingModel ?? model)
+        ..suggestedDate = data is Map ? data['suggested_date']?.toString() ?? day : day
+        ..suggestedTime = data is Map ? data['suggested_time']?.toString() ?? time : time;
+      if (!mounted) return;
+      UiUtils.showMessage(
+        context,
+        response['message']?.toString() ?? '',
+        ToastificationType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      UiUtils.showMessage(context, e.toString(), ToastificationType.error);
+    } finally {
+      if (mounted) setState(() => _loadingButtonValue = null);
+    }
+  }
+
+  /// Shown while the customer hasn't answered the suggested time yet.
+  Widget _buildSuggestedTimeBanner(BookingsModel model) {
+    final DateTime? when = DateTime.tryParse(
+      '${model.suggestedDate} ${model.suggestedTime}',
+    );
+    final String label = when == null
+        ? '${model.suggestedDate} ${model.suggestedTime}'
+        : '${when.day.toString().padLeft(2, '0')}-${when.month.toString().padLeft(2, '0')}-${when.year}, '
+              '${TimeOfDay.fromDateTime(when).format(context)}';
+    return CustomContainer(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      color: Theme.of(context).colorScheme.accentColor.withValues(alpha: 0.1),
+      borderRadius: UiUtils.borderRadiusOf10,
+      child: Row(
+        children: [
+          Icon(
+            Icons.schedule_rounded,
+            color: Theme.of(context).colorScheme.accentColor,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomText(
+                  _tr('suggestedTimeWaitingLbl', 'Waiting for the customer'),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.blackColor,
+                ),
+                const SizedBox(height: 2),
+                CustomText(
+                  '${_tr('suggestedTimeLbl', 'You suggested')}: $label',
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.lightGreyColor,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   bool _isAdditionalChargesPaymentBlocked(BookingsModel model) {
@@ -520,6 +624,10 @@ class BookingDetailsState extends State<BookingDetails> {
         bookingId: model.id ?? '',
         buttonScreenName: 'bookingDetails',
       );
+      return;
+    }
+    if (statusValue == 'suggest') {
+      await _suggestAnotherTime(model);
       return;
     }
 
@@ -770,6 +878,7 @@ class BookingDetailsState extends State<BookingDetails> {
                   currentBookingModel!.additionalCharges =
                       state.additionalCharges;
                 }
+                _syncLocationSharing(currentBookingModel!);
                 setState(() {});
               }
 
@@ -978,6 +1087,29 @@ class BookingDetailsState extends State<BookingDetails> {
                               );
                             }).toList(),
                           ),
+                    // New request: "Suggest another time" under Accept / Decline.
+                    if (statusToUse == '1') ...[
+                      const SizedBox(height: 10),
+                      CustomRoundedButton(
+                        showBorder: true,
+                        borderColor: Theme.of(context).colorScheme.accentColor,
+                        buttonTitle: _tr('suggestAnotherTimeLbl', 'Suggest another time'),
+                        titleColor: Theme.of(context).colorScheme.accentColor,
+                        backgroundColor: Theme.of(context).colorScheme.secondaryColor,
+                        widthPercentage: 1,
+                        height: 46,
+                        textSize: 14,
+                        onTap: () {
+                          if (isLoading || _loadingButtonValue == 'suggest') return;
+                          _handleStatusUpdate('suggest');
+                        },
+                        child: _loadingButtonValue == 'suggest'
+                            ? CustomCircularProgressIndicator(
+                                color: Theme.of(context).colorScheme.accentColor,
+                              )
+                            : null,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1034,6 +1166,11 @@ class BookingDetailsState extends State<BookingDetails> {
           CustomerInfoWidget(bookingsModel: model),
           const SizedBox(height: 10),
           StatusAndInvoiceWidget(bookingsModel: model),
+          if (model.isInstant) _buildInstantBanner(model),
+          if ((currentBookingModel ?? model).hasSuggestedTime) ...[
+            const SizedBox(height: 10),
+            _buildSuggestedTimeBanner(currentBookingModel ?? model),
+          ],
           if (model.status == 'on_the_way') _buildTrackingSection(model),
           CancelReasonWidget(bookingsModel: model),
           const SizedBox(height: 10),
@@ -1088,9 +1225,81 @@ class BookingDetailsState extends State<BookingDetails> {
     context.read<HandymanLiveTrackingCubit>().startTracking(bookingId: orderId);
   }
 
+  bool _autoShareTried = false;
+
+  /// Owner working as the technician (no lead handyman): sharing follows the
+  /// job like in the handyman app. It starts by itself when the booking is
+  /// "On the way" (also after the app was closed and reopened) and ends when
+  /// the booking moves on. "Stop sharing" stays available.
+  void _syncLocationSharing(BookingsModel model) {
+    final String id = model.id ?? '';
+    if (id.isEmpty || !mounted) return;
+    final HandymanLiveTrackingCubit sharing = context
+        .read<HandymanLiveTrackingCubit>();
+    final bool ownerOnTheWay =
+        model.status == 'on_the_way' &&
+        !_hasLeadHandyman(model) &&
+        !HiveRepository.isHandymanSession;
+    if (ownerOnTheWay) {
+      if (_autoShareTried || sharing.activeBookingId == id) return;
+      _autoShareTried = true;
+      unawaited(_startProviderTracking(context, id));
+    } else if (model.status != 'on_the_way' && sharing.activeBookingId == id) {
+      sharing.stopTracking();
+    } else if (model.status != 'on_the_way') {
+      unawaited(ActiveLiveJob.clearIf(id));
+    }
+  }
+
   bool _hasLeadHandyman(BookingsModel model) {
     final isLead = (model.assignedHandymen ?? []).any((h) => h.isLead);
     return isLead;
+  }
+
+  /// ⚡ Instant booking: the customer was promised an arrival time range.
+  Widget _buildInstantBanner(BookingsModel model) {
+    String t(String key, String fallback) {
+      final String value = key.translate(context: context);
+      return (value.isEmpty || value == key) ? fallback : value;
+    }
+
+    final bool hasEta = model.instantEtaMin != null && model.instantEtaMax != null;
+    return CustomContainer(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+      color: const Color(0xFFFFF4E5),
+      child: Row(
+        children: [
+          const Icon(Icons.bolt_rounded, color: Color(0xFFF59E0B), size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomText(
+                  t('instantBookingLbl', 'Instant booking'),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: const Color(0xFF92400E),
+                ),
+                if (hasEta)
+                  CustomText(
+                    '${t('customerPromisedArrival', 'Customer expects arrival in')} ${model.instantEtaMin}–${model.instantEtaMax} ${t('minLbl', 'min')}',
+                    fontSize: 12,
+                    color: const Color(0xFF92400E),
+                  ),
+                CustomText(
+                  t('assignNearestHint', 'Assign the nearest available technician'),
+                  fontSize: 12,
+                  color: const Color(0xFF92400E),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildTrackingSection(BookingsModel model) {
@@ -1143,6 +1352,8 @@ class BookingDetailsState extends State<BookingDetails> {
                       handymanLng: liveData.handymanLng!,
                       orderLat: liveData.orderLat,
                       orderLng: liveData.orderLng,
+                      // This screen already polls the server: reuse its road route.
+                      routePoints: liveData.routePoints,
                     ),
                 ],
               ),

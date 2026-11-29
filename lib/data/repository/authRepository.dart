@@ -326,6 +326,8 @@ class AuthRepository {
   }
 
   Future logout(BuildContext context) async {
+    // Never keep sharing the location of a logged-out account.
+    unawaited(WorkerLocationService.clearOnLogout());
     Future.delayed(Duration.zero, () {
       HiveRepository.setUserLoggedIn = false;
       HiveRepository.clearBoxValues(boxName: HiveRepository.userDetailBoxKey);
