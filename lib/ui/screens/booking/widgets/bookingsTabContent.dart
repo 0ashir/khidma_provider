@@ -1,13 +1,24 @@
 import 'package:edemand_partner/app/generalImports.dart';
 import 'package:flutter/material.dart';
 
+import 'bookingsOverviewWidgets.dart';
+
 class BookingsTabContent extends StatefulWidget {
   const BookingsTabContent({
     super.key,
     this.status,
     this.bookingOrder,
+    this.onRefresh,
+    this.reloadAfterDetails = false,
     // required this.scrollController,
   });
+
+  /// Reloads the list (and anything around it, like the summary cards).
+  /// Without it the list reloads with [status] / [bookingOrder].
+  final VoidCallback? onRefresh;
+
+  /// Reload when coming back from a booking's details screen.
+  final bool reloadAfterDetails;
 
   final String? status;
   // final ScrollController scrollController;
@@ -70,31 +81,26 @@ class _BookingsTabContentState extends State<BookingsTabContent> {
     );
   }
 
+  void _reload() {
+    if (widget.onRefresh != null) {
+      widget.onRefresh!();
+      return;
+    }
+    context.read<FetchBookingsCubit>().fetchBookings(
+      status: widget.status,
+      customRequestOrder: widget.bookingOrder,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return CustomRefreshIndicator(
-      onRefresh: () async {
-        context.read<FetchBookingsCubit>().fetchBookings(
-          status: widget.status,
-          customRequestOrder: widget.bookingOrder,
-        );
-      },
+      onRefresh: () async => _reload(),
       child: BlocBuilder<FetchBookingsCubit, FetchBookingsState>(
         builder: (BuildContext context, FetchBookingsState state) {
-          if (state is FetchBookingsInProgress) {
-            return ListView.builder(
-              padding: const EdgeInsetsDirectional.all(16),
-              itemCount: 8,
-              physics: const AlwaysScrollableScrollPhysics(),
-              itemBuilder: (BuildContext context, int index) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 6.0),
-                  child: ShimmerLoadingContainer(
-                    child: CustomShimmerContainer(height: 220),
-                  ),
-                );
-              },
-            );
+          if (state is FetchBookingsInProgress ||
+              state is FetchBookingsInitial) {
+            return const BookingListShimmer();
           }
 
           if (state is FetchBookingsFailure) {
@@ -109,12 +115,7 @@ class _BookingsTabContentState extends State<BookingsTabContent> {
                     ),
                     child: Center(
                       child: ErrorContainer(
-                        onTapRetry: () {
-                          context.read<FetchBookingsCubit>().fetchBookings(
-                            status: widget.status,
-                            customRequestOrder: widget.bookingOrder,
-                          );
-                        },
+                        onTapRetry: _reload,
                         errorMessage: state.errorMessage.translate(
                           context: context,
                         ),
@@ -179,7 +180,21 @@ class _BookingsTabContentState extends State<BookingsTabContent> {
                           child: Builder(
                             builder: (context) {
                               return BookingCardContainer(
+                                key: ValueKey(bookingModel.id),
                                 bookingModel: bookingModel,
+                                onTap: widget.reloadAfterDetails
+                                    ? () async {
+                                        await Navigator.pushNamed(
+                                          context,
+                                          Routes.bookingDetails,
+                                          arguments: {
+                                            'bookingId': bookingModel.id
+                                                ?.toString(),
+                                          },
+                                        );
+                                        if (mounted) _reload();
+                                      }
+                                    : null,
                               );
                             },
                           ),

@@ -46,6 +46,9 @@ class GetLiveTrackingDataCubit extends Cubit<GetLiveTrackingDataState> {
   Timer? _timer;
   LiveTrackingDataModel? _lastKnownData;
   VoidCallback? onTransientError;
+  bool _fetching = false;
+  int _consecutiveFailures = 0;
+  DateTime? _lastWarningAt;
   bool _isRealtime = false;
   bool _connecting = false;
   DateTime _lastRealtimeAttempt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -68,11 +71,14 @@ class GetLiveTrackingDataCubit extends Cubit<GetLiveTrackingDataState> {
   }
 
   Future<void> _fetch(String orderId) async {
+    if (_fetching || isClosed) return;
+    _fetching = true;
     if (_lastKnownData == null && state is! GetLiveTrackingDataLoading) {
       if (!isClosed) emit(GetLiveTrackingDataLoading());
     }
     try {
       final data = await _repository.getLiveTrackingData(orderId: orderId);
+      _consecutiveFailures = 0;
       final LiveTrackingDataModel? previous = _lastKnownData;
       // Real time is usually ahead of the poll: keep its newer positions.
       _lastKnownData = _isRealtime && previous != null
@@ -92,9 +98,19 @@ class GetLiveTrackingDataCubit extends Cubit<GetLiveTrackingDataState> {
       if (_lastKnownData == null && !isClosed) {
         emit(GetLiveTrackingDataFailure(e.toString()));
       } else {
-        // Keep last known position; notify caller so it can show a snackbar.
-        onTransientError?.call();
+        _consecutiveFailures++;
+        final now = DateTime.now();
+        if (!isClosed &&
+            _consecutiveFailures >= 3 &&
+            (_lastWarningAt == null ||
+                now.difference(_lastWarningAt!) >=
+                    const Duration(minutes: 1))) {
+          _lastWarningAt = now;
+          onTransientError?.call();
+        }
       }
+    } finally {
+      _fetching = false;
     }
   }
 

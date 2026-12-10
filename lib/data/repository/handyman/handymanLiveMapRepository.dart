@@ -13,7 +13,9 @@ class HandymanLiveMapRepository {
       }
       final List data = response['data'] ?? [];
       return data
-          .map((e) => HandymanLiveMapItem.fromJson(Map<String, dynamic>.from(e)))
+          .map(
+            (e) => HandymanLiveMapItem.fromJson(Map<String, dynamic>.from(e)),
+          )
           .toList();
     } catch (e) {
       throw ApiException(e.toString());

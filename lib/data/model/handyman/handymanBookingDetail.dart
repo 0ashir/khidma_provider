@@ -2,6 +2,7 @@ import 'handymanBookingListItem.dart';
 import 'handymanBookingServiceItem.dart';
 import '../booking/assignedHandymanModel.dart';
 import '../bookingModel.dart';
+import '../bookingOverviewModels.dart';
 import '../taxBreakdownModel.dart';
 
 class HandymanBookingDetail extends HandymanBookingListItem {
@@ -80,6 +81,7 @@ class HandymanBookingDetail extends HandymanBookingListItem {
     this.promoTaxReduction = '0',
     this.multipleDaysBooking,
     super.currencyDecimalPlaces,
+    super.delay,
   });
 
   factory HandymanBookingDetail.fromJson(Map<String, dynamic> json) {
@@ -145,6 +147,7 @@ class HandymanBookingDetail extends HandymanBookingListItem {
       transalatedHandymanStatus:
           json['translated_handyman_status']?.toString() ?? '',
       invoiceNo: json['invoice_no']?.toString() ?? '',
+      delay: BookingDelay.fromJson(json['delay']),
       paymentStatus: json['payment_status']?.toString() ?? '',
       services:
           (json['services'] as List?)

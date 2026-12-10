@@ -22,13 +22,33 @@ class HandymanBookingDetailCubit extends Cubit<HandymanBookingDetailState> {
 
   final HandymanBookingsRepository _repository = HandymanBookingsRepository();
 
+  int _request = 0;
+
   Future<void> fetchBookingDetail(String orderId) async {
+    final int request = ++_request;
+    final HandymanBookingDetailState current = state;
+    // Already showing this booking: keep it on screen while refreshing.
+    bool showing =
+        current is HandymanBookingDetailSuccess && current.detail.id == orderId;
+    if (!showing) {
+      try {
+        final cached = await _repository.fetchBookingDetails(
+          orderId: orderId,
+          cachedOnly: true,
+        );
+        if (request != _request || isClosed) return;
+        emit(HandymanBookingDetailSuccess(cached));
+        showing = true;
+      } catch (_) {}
+    }
     try {
-      emit(HandymanBookingDetailInProgress());
+      if (!showing) emit(HandymanBookingDetailInProgress());
       final detail = await _repository.fetchBookingDetails(orderId: orderId);
+      if (request != _request || isClosed) return;
       emit(HandymanBookingDetailSuccess(detail));
     } catch (e) {
-      emit(HandymanBookingDetailFailure(e.toString()));
+      if (request != _request || isClosed) return;
+      if (!showing) emit(HandymanBookingDetailFailure(e.toString()));
     }
   }
 

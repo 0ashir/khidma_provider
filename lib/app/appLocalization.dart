@@ -14,9 +14,9 @@ class AppLocalization {
     return Localizations.of(context, AppLocalization);
   }
 
-  /// Bundled English strings, read once at startup by [preloadBundled] so
-  /// [loadSync] never has to wait on the asset bundle.
+  /// Bundled strings, read once at startup so [loadSync] stays synchronous.
   static Map<String, dynamic>? _bundledJson;
+  static Map<String, dynamic>? _arabicWelcomeJson;
 
   /// Call during app bootstrap (behind the brand splash). Without it the first
   /// [Localizations] load is async and MaterialApp paints an empty (black)
@@ -24,6 +24,9 @@ class AppLocalization {
   static Future<void> preloadBundled() async {
     _bundledJson ??= json.decode(
       await rootBundle.loadString('assets/languages/en.json'),
+    );
+    _arabicWelcomeJson ??= json.decode(
+      await rootBundle.loadString('assets/languages/ar.json'),
     );
   }
 
@@ -35,7 +38,12 @@ class AppLocalization {
         ? Map<String, dynamic>.from(cached)
         : _bundledJson;
     if (mappedJson == null) return false;
-    _localizedValues = mappedJson.map(
+    final values = Map<String, dynamic>.from(mappedJson);
+    if (locale.languageCode.toLowerCase().startsWith('ar') &&
+        _arabicWelcomeJson != null) {
+      values.addAll(_arabicWelcomeJson!);
+    }
+    _localizedValues = values.map(
       (key, value) => MapEntry(key, value.toString()),
     );
     return true;

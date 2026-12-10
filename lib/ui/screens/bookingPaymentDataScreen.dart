@@ -238,9 +238,9 @@ class BookingPaymentDataScreenState extends State<BookingPaymentDataScreen> {
                           const SizedBox(width: 5),
                           Expanded(
                             child: CustomText(
-                              bookingPaymentData[index].type.translate(
-                                context: context,
-                              ),
+                              bookingPaymentData[index].type
+                                  .toString()
+                                  .paymentLabel(context),
                               fontSize: 14,
                               color: Theme.of(context).colorScheme.blackColor,
                             ),

@@ -6,6 +6,7 @@ class ApiUrl {
   //Api list
   static String loginApi = '${baseUrl}login';
   static String getBookings = '${baseUrl}get_orders';
+  static String getBookingsSummary = '${baseUrl}get_bookings_summary';
   static const String getHomeData = "${baseUrl}get_home_data";
 
   //custom pages
@@ -143,6 +144,8 @@ class ApiUrl {
 
   // Handyman booking endpoints (handyman-session only)
   static String handymanGetBookings = '${baseUrl}get_bookings';
+  static String handymanGetBookingsSummary =
+      '${baseUrl}handyman_get_bookings_summary';
   static String handymanGetBookingDetails = '${baseUrl}get_booking_details';
   static String handymanUpdateBookingStatus = '${baseUrl}update_booking_status';
 

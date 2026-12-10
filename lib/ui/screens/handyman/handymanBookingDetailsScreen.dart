@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:edemand_partner/ui/widgets/bookingAddressText.dart';
 
 import '../../../app/generalImports.dart';
+import '../booking/widgets/bookingsOverviewWidgets.dart';
+import '../booking/widgets/bookingDetailsShimmer.dart';
 import '../../../ui/widgets/bottomSheets/layouts/additionalChargesBottomSheet.dart';
 import '../../../ui/widgets/dialog/layouts/verifyOTPDialog.dart';
 import '../../../utils/checkURLType.dart';
@@ -446,18 +448,7 @@ class _HandymanBookingDetailsScreenState
     return _buildShimmer();
   }
 
-  Widget _buildShimmer() {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-      itemCount: 5,
-      itemBuilder: (_, __) => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 6),
-        child: ShimmerLoadingContainer(
-          child: CustomShimmerContainer(height: 100),
-        ),
-      ),
-    );
-  }
+  Widget _buildShimmer() => const BookingDetailsShimmer();
 
   Widget _buildContent(HandymanBookingDetail detail) {
     return SingleChildScrollView(
@@ -471,6 +462,15 @@ class _HandymanBookingDetailsScreenState
           _buildCustomerWidget(detail),
           const SizedBox(height: 10),
           _buildStatusWidget(detail),
+          if (detail.delay != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 15, end: 15),
+              child: BookingDelayBadge(
+                delay: detail.delay,
+                showAssignment: false,
+                topSpacing: 8,
+              ),
+            ),
           const SizedBox(height: 10),
           if (detail.isLead && detail.handymanStatus == 'on_the_way') ...[
             _buildTrackingSection(detail),
@@ -786,7 +786,11 @@ class _HandymanBookingDetailsScreenState
                 ),
                 const SizedBox(width: 5),
                 CustomText(
-                  detail.transalatedOrderStatus!,
+                  bookingStatusText(
+                    context,
+                    detail.orderStatus,
+                    detail.transalatedOrderStatus,
+                  ),
                   maxLines: 2,
                   color: statusColor,
                 ),
@@ -1033,6 +1037,15 @@ class _HandymanBookingDetailsScreenState
                           color: context.colorScheme.blackColor,
                           maxLines: 2,
                         ),
+                        if (service.categoryLabel.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          CustomText(
+                            service.categoryLabel,
+                            fontSize: 12,
+                            maxLines: 1,
+                            color: context.colorScheme.accentColor,
+                          ),
+                        ],
                         const SizedBox(height: 2),
                         CustomText(
                           '${"qtyLbl".translate(context: context)} ${service.quantity}',
@@ -1714,7 +1727,7 @@ class _HandymanBookingDetailsScreenState
                         child: CustomText(
                           _getPaymentGatewayDetails(
                             paymentMethod: detail.paymentMethod,
-                          ).paymentType.translate(context: context),
+                          ).paymentType.paymentLabel(context),
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
                           color: context.colorScheme.accentColor,
@@ -1752,7 +1765,7 @@ class _HandymanBookingDetailsScreenState
       case "cod":
         return (paymentType: "cod", paymentImage: AppAssets.cod);
       case "stripe":
-        return (paymentType: "stripe", paymentImage: AppAssets.icStripe);
+        return (paymentType: "paymentOnline", paymentImage: AppAssets.icOnlinePayment);
       case "razorpay":
         return (paymentType: "razorpay", paymentImage: AppAssets.icRazorpay);
       case "paystack":

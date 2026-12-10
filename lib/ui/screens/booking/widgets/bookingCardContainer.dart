@@ -3,6 +3,7 @@ import 'package:edemand_partner/ui/widgets/bookingAddressText.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/generalImports.dart';
+import 'bookingsOverviewWidgets.dart';
 
 class BookingCardContainer extends StatefulWidget {
   const BookingCardContainer({
@@ -88,7 +89,11 @@ class _BookingCardContainerState extends State<BookingCardContainer> {
             children: [
               Flexible(
                 child: CustomText(
-                  bookingModel.translatedStatus.toString().capitalize(),
+                  bookingStatusText(
+                    context,
+                    bookingModel.status,
+                    bookingModel.translatedStatus,
+                  ),
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                   color: UiUtils.getStatusColor(
@@ -184,6 +189,24 @@ class _BookingCardContainerState extends State<BookingCardContainer> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             invoiceAndStatus(bookingModel!),
+            // The badge adds its own spacing once its deadline passes, so a
+            // booking that turns late while on screen shows it without a reload.
+            if (bookingModel!.isCustom || bookingModel!.delay != null)
+              Wrap(
+                spacing: 6,
+                children: [
+                  BookingDelayBadge(
+                    delay: bookingModel!.delay,
+                    showAssignment: !HiveRepository.isHandymanSession,
+                    topSpacing: 6,
+                  ),
+                  if (bookingModel!.isCustom)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: CustomBookingTag(),
+                    ),
+                ],
+              ),
             CustomDivider(
               color: context.colorScheme.lightGreyColor,
               thickness: 0.2,

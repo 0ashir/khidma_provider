@@ -56,15 +56,28 @@ class ServiceDetailsWidget extends StatelessWidget {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: _setServiceRowValues(
-                                title: service.serviceTitle!,
-                                quantity: service.quantity!,
-                                price: service.discountPrice != "0"
-                                    ? service.discountPrice!
-                                    : service.price!,
-                                currencySymbol: bookingsModel.currencySymbol,
-                                decimalPlaces:
-                                    bookingsModel.currencyDecimalPlaces,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _setServiceRowValues(
+                                    title: service.serviceTitle!,
+                                    quantity: service.quantity!,
+                                    price: service.discountPrice != "0"
+                                        ? service.discountPrice!
+                                        : service.price!,
+                                    currencySymbol:
+                                        bookingsModel.currencySymbol,
+                                    decimalPlaces:
+                                        bookingsModel.currencyDecimalPlaces,
+                                  ),
+                                  if (service.categoryLabel.isNotEmpty)
+                                    CustomText(
+                                      service.categoryLabel,
+                                      fontSize: 12,
+                                      maxLines: 1,
+                                      color: context.colorScheme.accentColor,
+                                    ),
+                                ],
                               ),
                             ),
                           ],

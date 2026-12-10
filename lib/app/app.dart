@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 /// Starts Flutter immediately so the native splash is dismissed on the first
 /// frame; all startup work runs behind [BrandSplash] in [_AppBootstrap].
@@ -14,6 +15,9 @@ void initApp() {
 }
 
 Future<void> _initServices() async {
+  // Arabic etc. date/time names ("اليوم، 7:27 ص"); without this
+  // DateFormat(..., 'ar') throws and screens fall back to English.
+  await initializeDateFormatting();
   //locked in portrait mode only
   final orientation = SystemChrome.setPreferredOrientations(
     <DeviceOrientation>[

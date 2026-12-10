@@ -9,11 +9,11 @@ class HandymanProfileRepository {
         useAuthToken: true,
       );
       if (response['error'] == true) {
-        throw ApiException(
-            response['message']?.toString() ?? 'fetchFailed');
+        throw ApiException(response['message']?.toString() ?? 'fetchFailed');
       }
       return HandymanProfileModel.fromJson(
-          Map<String, dynamic>.from(response['data']));
+        Map<String, dynamic>.from(response['data']),
+      );
     } catch (e) {
       throw ApiException(e.toString());
     }
@@ -48,8 +48,9 @@ class HandymanProfileRepository {
       if (profileImagePath != null &&
           profileImagePath.isNotEmpty &&
           File(profileImagePath).existsSync()) {
-        params[ApiParam.profileImage] =
-            await MultipartFile.fromFile(profileImagePath);
+        params[ApiParam.profileImage] = await MultipartFile.fromFile(
+          profileImagePath,
+        );
       }
       for (final entry in customFieldValues.entries) {
         final key = 'cf_${entry.key}';
@@ -68,8 +69,7 @@ class HandymanProfileRepository {
       );
 
       if (response['error'] == true) {
-        throw ApiException(
-            response['message']?.toString() ?? 'updateFailed');
+        throw ApiException(response['message']?.toString() ?? 'updateFailed');
       }
 
       if (response['is_logged_out'] == true) {
@@ -78,7 +78,8 @@ class HandymanProfileRepository {
 
       return (
         profile: HandymanProfileModel.fromJson(
-            Map<String, dynamic>.from(response['data'])),
+          Map<String, dynamic>.from(response['data']),
+        ),
         isLoggedOut: false,
       );
     } catch (e) {
@@ -95,11 +96,11 @@ class HandymanProfileRepository {
         useAuthToken: true,
       );
       if (response['error'] == true) {
-        throw ApiException(
-            response['message']?.toString() ?? 'updateFailed');
+        throw ApiException(response['message']?.toString() ?? 'updateFailed');
       }
       return int.tryParse(
-              response['data']?['is_available']?.toString() ?? '') ??
+            response['data']?['is_available']?.toString() ?? '',
+          ) ??
           (available ? 1 : 0);
     } catch (e) {
       throw ApiException(e.toString());

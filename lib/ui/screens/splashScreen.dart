@@ -229,8 +229,29 @@ class SplashScreenState extends State<SplashScreen> {
                       // Use the language from the list if found, otherwise use default
                       languageToUse = matchingLanguage;
                     } else {
-                      // No stored language, use default from API
-                      languageToUse = languageListState.defaultLanguage!;
+                      // Use the phone language only on the first launch.
+                      final phoneCode = WidgetsBinding
+                          .instance
+                          .platformDispatcher
+                          .locale
+                          .languageCode
+                          .toLowerCase();
+                      final preferredCode = phoneCode == 'ar' ? 'ar' : 'en';
+                      languageToUse = languageListState.languages.firstWhere(
+                        (lang) =>
+                            lang.languageCode.toLowerCase() == preferredCode,
+                        orElse: () => preferredCode == 'ar'
+                            ? const AppLanguage(
+                                languageCode: 'ar',
+                                languageName: 'العربية',
+                                isRtl: '1',
+                              )
+                            : const AppLanguage(
+                                languageCode: 'en',
+                                languageName: 'English',
+                                isRtl: '0',
+                              ),
+                      );
                     }
 
                     getDefaultLanguage(languageToUse);

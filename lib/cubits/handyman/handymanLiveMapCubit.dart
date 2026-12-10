@@ -24,6 +24,9 @@ class HandymanLiveMapCubit extends Cubit<HandymanLiveMapState> {
   Timer? _timer;
   List<HandymanLiveMapItem>? _lastKnownData;
   VoidCallback? onTransientError;
+  bool _fetching = false;
+  int _consecutiveFailures = 0;
+  DateTime? _lastWarningAt;
 
   void startPolling() {
     _timer?.cancel();
@@ -32,19 +35,33 @@ class HandymanLiveMapCubit extends Cubit<HandymanLiveMapState> {
   }
 
   Future<void> _fetch() async {
+    if (_fetching || isClosed) return;
+    _fetching = true;
     if (_lastKnownData == null && state is! HandymanLiveMapLoading) {
       if (!isClosed) emit(HandymanLiveMapLoading());
     }
     try {
       final data = await _repository.getLiveMapData();
+      _consecutiveFailures = 0;
       _lastKnownData = data;
       if (!isClosed) emit(HandymanLiveMapSuccess(data));
     } catch (e) {
       if (_lastKnownData == null && !isClosed) {
         emit(HandymanLiveMapFailure(e.toString()));
       } else {
-        onTransientError?.call();
+        _consecutiveFailures++;
+        final now = DateTime.now();
+        if (!isClosed &&
+            _consecutiveFailures >= 3 &&
+            (_lastWarningAt == null ||
+                now.difference(_lastWarningAt!) >=
+                    const Duration(minutes: 1))) {
+          _lastWarningAt = now;
+          onTransientError?.call();
+        }
       }
+    } finally {
+      _fetching = false;
     }
   }
 

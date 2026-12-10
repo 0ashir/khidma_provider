@@ -43,10 +43,24 @@ class ApiClient {
     return headers;
   }
 
+  /// Set on a cached [post] response that matches the stored copy.
+  static const String cacheUnchangedKey = '_cacheUnchanged';
+
+  /// The stored response of a cached [post]; throws [CacheMissException].
+  static Map<String, dynamic> cached({
+    required String url,
+    required Map<String, dynamic> parameter,
+  }) {
+    final Map<String, dynamic>? data = ApiCache.read(url, parameter);
+    if (data == null) throw const CacheMissException();
+    return data;
+  }
+
   static Future<Map<String, dynamic>> post({
     required String url,
     required Map<String, dynamic> parameter,
     required bool useAuthToken,
+    bool cache = false,
   }) async {
     try {
       final Dio dio = _createDio();
@@ -73,7 +87,12 @@ class ApiClient {
       // if (response.data['error']) {
       //   throw ApiException(response.data['message']);
       // }
-      return Map.from(response.data);
+      final Map<String, dynamic> result = Map.from(response.data);
+      if (cache && !ApiCache.write(url, parameter, result)) {
+        // Same as the cached copy already on screen.
+        result[cacheUnchangedKey] = true;
+      }
+      return result;
     } on FormatException catch (e) {
       if (kDebugMode) {
         print("error API is $url");

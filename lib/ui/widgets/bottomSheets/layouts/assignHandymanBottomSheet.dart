@@ -14,7 +14,7 @@ class AssignHandymanBottomSheet extends StatefulWidget {
   final List<AssignedHandymanModel> assignableHandymen;
   final List<String> alreadyAssignedIds;
 
-  /// Instant order: rows show distance + ETA and the nearest one is highlighted.
+  /// Instant orders also show an ETA alongside the distance.
   final bool isInstant;
 
   @override
@@ -26,11 +26,28 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _selectedIds = {};
   String _searchQuery = '';
+  List<AssignedHandymanModel>? _freshHandymen;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
+    _refreshHandymen();
+  }
+
+  Future<void> _refreshHandymen() async {
+    try {
+      final booking = await BookingsRepository().fetchSingleBookingById(
+        bookingId: widget.orderId,
+      );
+      if (!mounted || booking == null) return;
+      setState(() {
+        _freshHandymen =
+            booking.techniciansForAssignment ?? booking.assignableHandymen;
+      });
+    } catch (_) {
+      // Keep the candidates already visible when a refresh fails.
+    }
   }
 
   void _onSearchChanged() {
@@ -67,20 +84,43 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
     return null;
   }
 
-  String? _distanceEta(AssignedHandymanModel h) {
+  double? _distance(AssignedHandymanModel h) {
+    final value = double.tryParse(h.distanceKm?.trim() ?? '');
+    return value != null && value.isFinite && value >= 0 ? value : null;
+  }
+
+  String _distanceEta(AssignedHandymanModel h) {
+    final distance = _distance(h);
     final List<String> parts = [
-      if (h.distanceKm != null) '${h.distanceKm} ${_t('kmLbl', 'km')}',
-      if (h.hasEta) '${h.etaMin}–${h.etaMax} ${_t('minLbl', 'min')}',
+      distance == null
+          ? _t('distanceUnavailableLbl', 'Distance unavailable')
+          : '${distance.toStringAsFixed(1)} ${_t('kmLbl', 'km')}',
+      if (widget.isInstant && h.hasEta)
+        '${h.etaMin}–${h.etaMax} ${_t('minLbl', 'min')}',
     ];
-    return parts.isEmpty ? null : parts.join(' · ');
+    return parts.join(' · ');
   }
 
   List<AssignedHandymanModel> get _filtered {
     final String query = _searchQuery.toLowerCase();
-    if (query.isEmpty) return widget.assignableHandymen;
-    return widget.assignableHandymen
-        .where((h) => _name(h).toLowerCase().contains(query))
+    final rows = (_freshHandymen ?? widget.assignableHandymen)
+        .asMap()
+        .entries
+        .where(
+          (entry) =>
+              query.isEmpty || _name(entry.value).toLowerCase().contains(query),
+        )
         .toList();
+    rows.sort((a, b) {
+      final aDistance = _distance(a.value);
+      final bDistance = _distance(b.value);
+      if (aDistance == null)
+        return bDistance == null ? a.key.compareTo(b.key) : 1;
+      if (bDistance == null) return -1;
+      final byDistance = aDistance.compareTo(bDistance);
+      return byDistance == 0 ? a.key.compareTo(b.key) : byDistance;
+    });
+    return rows.map((entry) => entry.value).toList();
   }
 
   void _toggleSelection(String id) {
@@ -95,6 +135,10 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final handymen = _filtered;
+    final nearestId = handymen.isNotEmpty && _distance(handymen.first) != null
+        ? handymen.first.id
+        : null;
     return BlocListener<AssignHandymanCubit, AssignHandymanState>(
       listener: (context, state) {
         if (state is AssignHandymanSuccess) {
@@ -127,7 +171,7 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.of(context).size.height * 0.45,
                 ),
-                child: _filtered.isEmpty
+                child: handymen.isEmpty
                     ? Center(
                         child: CustomText(
                           'noDataFound'.translate(context: context),
@@ -137,14 +181,15 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                     : SingleChildScrollView(
                         padding: const EdgeInsets.only(bottom: 16),
                         child: Column(
-                          children: _filtered.map((h) {
+                          children: handymen.map((h) {
                             final bool alreadyAssigned = widget
                                 .alreadyAssignedIds
                                 .contains(h.id);
-                            final bool disabled = alreadyAssigned || !h.canBeAssigned;
+                            final bool disabled =
+                                alreadyAssigned || !h.canBeAssigned;
                             final bool isSelected = _selectedIds.contains(h.id);
                             final (String, Color)? status = _status(h);
-                            final String? distanceEta = _distanceEta(h);
+                            final String distanceEta = _distanceEta(h);
                             return Opacity(
                               opacity: disabled ? 0.4 : 1.0,
                               child: CustomInkWellContainer(
@@ -179,22 +224,37 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                                               Flexible(
                                                 child: CustomText(
                                                   _name(h),
-                                                  color: context.colorScheme.blackColor,
+                                                  color: context
+                                                      .colorScheme
+                                                      .blackColor,
                                                   fontSize: 14,
                                                   maxLines: 1,
                                                 ),
                                               ),
-                                              if (h.isNearest && widget.isInstant) ...[
+                                              if (widget.isInstant &&
+                                                  _distance(h) != null &&
+                                                  h.id == nearestId) ...[
                                                 const SizedBox(width: 6),
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
                                                   decoration: BoxDecoration(
-                                                    color: const Color(0xFF22A447).withValues(alpha: 0.12),
-                                                    borderRadius: BorderRadius.circular(6),
+                                                    color: const Color(
+                                                      0xFF22A447,
+                                                    ).withValues(alpha: 0.12),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          6,
+                                                        ),
                                                   ),
                                                   child: CustomText(
                                                     _t('nearestLbl', 'Nearest'),
-                                                    color: const Color(0xFF22A447),
+                                                    color: const Color(
+                                                      0xFF22A447,
+                                                    ),
                                                     fontSize: 10,
                                                     fontWeight: FontWeight.w700,
                                                   ),
@@ -202,19 +262,24 @@ class _AssignHandymanBottomSheetState extends State<AssignHandymanBottomSheet> {
                                               ],
                                             ],
                                           ),
-                                          if (status != null || (widget.isInstant && distanceEta != null))
-                                            Padding(
-                                              padding: const EdgeInsets.only(top: 2),
-                                              child: CustomText(
-                                                [
-                                                  if (status != null) status.$1,
-                                                  if (widget.isInstant && distanceEta != null) distanceEta,
-                                                ].join(' · '),
-                                                color: status?.$2 ?? context.colorScheme.lightGreyColor,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w500,
-                                              ),
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 2,
                                             ),
+                                            child: CustomText(
+                                              [
+                                                if (status != null) status.$1,
+                                                distanceEta,
+                                              ].join(' · '),
+                                              color:
+                                                  status?.$2 ??
+                                                  context
+                                                      .colorScheme
+                                                      .lightGreyColor,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
                                           if (h.hasConflict)
                                             CustomText(
                                               'handymanHasConflict'.translate(

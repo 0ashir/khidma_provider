@@ -1,3 +1,4 @@
+import 'bookingOverviewModels.dart';
 import 'booking/assignedHandymanModel.dart';
 import 'taxBreakdownModel.dart';
 
@@ -43,6 +44,8 @@ class BookingsModel {
     this.longitude,
     this.advanceBookingDays,
     this.invoiceNo,
+    this.delay,
+    this.isCustom = false,
     this.additionalCharges,
     this.totalAdditionalCharges,
     this.paymentMethodOfAdditionalCharge,
@@ -118,6 +121,14 @@ class BookingsModel {
     paymentStatusOfAdditionalCharge =
         json['payment_status_of_additional_charge']?.toString() ?? '';
     invoiceNo = json['invoice_no']?.toString() ?? '';
+    delay = BookingDelay.fromJson(json['delay']);
+    isCustom = json.containsKey('is_custom')
+        ? json['is_custom']?.toString() == '1'
+        : ![
+            '',
+            'null',
+            '0',
+          ].contains(json['custom_job_request_id']?.toString() ?? '');
     visitingCharges = json['visiting_charges']?.toString() ?? '';
     customJobRequestId = json['custom_job_request_id']?.toString() ?? '';
     if (json['services'] != null) {
@@ -146,8 +157,12 @@ class BookingsModel {
 
     techniciansForAssignment = json['technicians_for_assignment'] is List
         ? (json['technicians_for_assignment'] as List)
-            .map((e) => AssignedHandymanModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .map(
+                (e) => AssignedHandymanModel.fromJson(
+                  Map<String, dynamic>.from(e),
+                ),
+              )
+              .toList()
         : null;
     bookingMode = json['booking_mode']?.toString();
     instantEtaMin = int.tryParse(json['instant_eta_min']?.toString() ?? '');
@@ -230,6 +245,12 @@ class BookingsModel {
   String? paymentMethodOfAdditionalCharge;
   String? paymentStatusOfAdditionalCharge;
   String? invoiceNo;
+
+  /// Delay being timed right now (assignment, start or completion), if any.
+  BookingDelay? delay;
+
+  /// Booking that came from an accepted custom request bid.
+  bool isCustom = false;
   String? advanceBookingDays;
   String? newStartTimeWithDate;
   String? newEndTimeWithDate;
@@ -265,6 +286,7 @@ class BookingsModel {
     final String s = v?.toString() ?? '';
     return (s.isEmpty || s == 'null') ? null : s;
   }
+
   List<BookingFee>? fees;
   TaxBreakdown? taxBreakdown;
   String? visitingChargesTax;
@@ -450,6 +472,8 @@ class Services {
   String? id;
   String? orderId;
   String? serviceId;
+  /// "Category › Subcategory" in the app language.
+  String categoryLabel = '';
   String? serviceTitle;
   String? image;
   String? taxPercentage;
@@ -500,10 +524,16 @@ class Services {
   });
 
   Services.fromJson(Map<String, dynamic> json) {
+    categoryLabel = bookingCategoryLabel(json);
     id = json['id']?.toString() ?? '';
     orderId = json['order_id']?.toString() ?? '';
     serviceId = json['service_id']?.toString() ?? '';
-    serviceTitle = json['service_title']?.toString() ?? '';
+    // translated_title is the snapshot in the app's language; service_title
+    // is always the default language.
+    final translatedTitle = json['translated_title']?.toString() ?? '';
+    serviceTitle = translatedTitle.isNotEmpty
+        ? translatedTitle
+        : json['service_title']?.toString() ?? '';
     image = json['image']?.toString() ?? '';
     taxPercentage = json['tax_percentage']?.toString() ?? '';
     taxAmount = json['tax_amount']?.toString() ?? '';

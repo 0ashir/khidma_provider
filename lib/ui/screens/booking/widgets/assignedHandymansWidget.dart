@@ -32,7 +32,9 @@ class AssignedHandymansWidget extends StatelessWidget {
 
   /// Live list (status, distance, ETA, owner) from newer servers, else the old list.
   List<AssignedHandymanModel> get _candidates =>
-      bookingsModel.techniciansForAssignment ?? bookingsModel.assignableHandymen ?? [];
+      bookingsModel.techniciansForAssignment ??
+      bookingsModel.assignableHandymen ??
+      [];
 
   bool get _canUnassign =>
       const ['confirmed', 'rescheduled'].contains(bookingsModel.status);

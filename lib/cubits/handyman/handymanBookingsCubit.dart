@@ -52,18 +52,51 @@ class HandymanBookingsCubit extends Cubit<HandymanBookingsState> {
 
   String? _currentStatus;
   String? _currentSearch;
+  BookingListQuery? _currentQuery;
+  int _request = 0;
 
-  Future<void> fetchBookings({String? status, String? search}) async {
+  Future<void> fetchBookings({
+    String? status,
+    String? search,
+    BookingListQuery? query,
+  }) async {
     _currentStatus = status;
     _currentSearch = search;
+    _currentQuery = query;
+    final int request = ++_request;
+    bool showingCache = false;
+    if (query != null) {
+      try {
+        final cached = await _repository.fetchBookings(
+          offset: 0,
+          limit: _limit,
+          status: status,
+          search: search,
+          query: query,
+          cachedOnly: true,
+        );
+        if (request != _request || isClosed) return;
+        emit(
+          HandymanBookingsSuccess(
+            bookings: cached.modelList,
+            total: cached.total,
+            offset: 0,
+          ),
+        );
+        showingCache = true;
+      } catch (_) {}
+    }
     try {
-      emit(HandymanBookingsInProgress());
+      if (!showingCache) emit(HandymanBookingsInProgress());
       final result = await _repository.fetchBookings(
         offset: 0,
         limit: _limit,
         status: status,
         search: search,
+        query: query,
       );
+      if (request != _request || isClosed) return;
+      if (showingCache && result.unchanged) return;
       emit(
         HandymanBookingsSuccess(
           bookings: result.modelList,
@@ -72,6 +105,8 @@ class HandymanBookingsCubit extends Cubit<HandymanBookingsState> {
         ),
       );
     } catch (e) {
+      if (request != _request || isClosed) return;
+      if (showingCache) return;
       emit(HandymanBookingsFailure(e.toString()));
     }
   }
@@ -89,6 +124,7 @@ class HandymanBookingsCubit extends Cubit<HandymanBookingsState> {
         limit: _limit,
         status: _currentStatus,
         search: _currentSearch,
+        query: _currentQuery,
       );
       final merged = [...current.bookings, ...result.modelList];
       emit(
@@ -109,8 +145,11 @@ class HandymanBookingsCubit extends Cubit<HandymanBookingsState> {
     }
   }
 
-  Future<void> refresh() =>
-      fetchBookings(status: _currentStatus, search: _currentSearch);
+  Future<void> refresh() => fetchBookings(
+    status: _currentStatus,
+    search: _currentSearch,
+    query: _currentQuery,
+  );
 
   void updateBookingLocally({
     required String bookingId,

@@ -1,8 +1,14 @@
 import '../../../app/generalImports.dart';
 
 class HandymanCashCollectionRepository {
-  Future<({List<HandymanCashCollectionModel> rows, int total, HandymanCashCollectionSummary summary})>
-      fetchList({required Map<String, dynamic> params}) async {
+  Future<
+    ({
+      List<HandymanCashCollectionModel> rows,
+      int total,
+      HandymanCashCollectionSummary summary,
+    })
+  >
+  fetchList({required Map<String, dynamic> params}) async {
     try {
       final response = await ApiClient.post(
         url: ApiUrl.handymanGetCashCollectionList,
@@ -11,7 +17,10 @@ class HandymanCashCollectionRepository {
       );
 
       final rows = (response['data'] as List? ?? [])
-          .map((e) => HandymanCashCollectionModel.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) =>
+                HandymanCashCollectionModel.fromJson(e as Map<String, dynamic>),
+          )
           .toList();
 
       final total = int.tryParse(response['total']?.toString() ?? '0') ?? 0;

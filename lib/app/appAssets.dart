@@ -83,6 +83,7 @@ abstract class AppAssets {
   static const String icPaystack = "$_svgs/ic_paystack.svg";
   static const String icRazorpay = "$_svgs/ic_razorpay.svg";
   static const String icStripe = "$_svgs/ic_stripe.svg";
+  static const String icOnlinePayment = "$_svgs/ic_online_payment.svg";
   static const String icCashfree = "$_svgs/ic_cashfree.svg";
   static const String cod = "$_svgs/ic_cod.svg";
   static const String indiaFlag = "$_svgs/india_flag.svg";

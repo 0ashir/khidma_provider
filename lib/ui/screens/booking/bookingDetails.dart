@@ -1,3 +1,4 @@
+import 'package:edemand_partner/ui/screens/booking/widgets/bookingsOverviewWidgets.dart';
 import 'package:edemand_partner/ui/widgets/bottomSheets/layouts/additionalChargesBottomSheet.dart';
 import 'package:edemand_partner/ui/widgets/bottomSheets/layouts/cancelReasonBottomSheet.dart';
 import 'package:edemand_partner/ui/widgets/dialog/layouts/verifyOTPDialog.dart';
@@ -478,7 +479,7 @@ class BookingDetailsState extends State<BookingDetails> {
     return (value.isEmpty || value == key) ? fallback : value;
   }
 
-  /// "Suggest another time": pick a date (tomorrow .. +7 days) and a free
+  /// "Suggest another time": pick a date (today .. +7 days) and a free
   /// slot; the booking stays pending until the customer accepts it.
   Future<void> _suggestAnotherTime(BookingsModel model) async {
     final Map? result = await UiUtils.showModelBottomSheets(
@@ -493,7 +494,7 @@ class BookingDetailsState extends State<BookingDetails> {
         ),
         child: CalenderBottomSheet(
           advanceBookingDays: '7',
-          firstDayOffset: 1,
+          firstDayOffset: 0,
           customJobRequestId: model.customJobRequestId,
         ),
       ),
@@ -515,8 +516,12 @@ class BookingDetailsState extends State<BookingDetails> {
       }
       final data = response['data'];
       (currentBookingModel ?? model)
-        ..suggestedDate = data is Map ? data['suggested_date']?.toString() ?? day : day
-        ..suggestedTime = data is Map ? data['suggested_time']?.toString() ?? time : time;
+        ..suggestedDate = data is Map
+            ? data['suggested_date']?.toString() ?? day
+            : day
+        ..suggestedTime = data is Map
+            ? data['suggested_time']?.toString() ?? time
+            : time;
       if (!mounted) return;
       UiUtils.showMessage(
         context,
@@ -1093,19 +1098,27 @@ class BookingDetailsState extends State<BookingDetails> {
                       CustomRoundedButton(
                         showBorder: true,
                         borderColor: Theme.of(context).colorScheme.accentColor,
-                        buttonTitle: _tr('suggestAnotherTimeLbl', 'Suggest another time'),
+                        buttonTitle: _tr(
+                          'suggestAnotherTimeLbl',
+                          'Suggest another time',
+                        ),
                         titleColor: Theme.of(context).colorScheme.accentColor,
-                        backgroundColor: Theme.of(context).colorScheme.secondaryColor,
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.secondaryColor,
                         widthPercentage: 1,
                         height: 46,
                         textSize: 14,
                         onTap: () {
-                          if (isLoading || _loadingButtonValue == 'suggest') return;
+                          if (isLoading || _loadingButtonValue == 'suggest')
+                            return;
                           _handleStatusUpdate('suggest');
                         },
                         child: _loadingButtonValue == 'suggest'
                             ? CustomCircularProgressIndicator(
-                                color: Theme.of(context).colorScheme.accentColor,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.accentColor,
                               )
                             : null,
                       ),
@@ -1166,6 +1179,11 @@ class BookingDetailsState extends State<BookingDetails> {
           CustomerInfoWidget(bookingsModel: model),
           const SizedBox(height: 10),
           StatusAndInvoiceWidget(bookingsModel: model),
+          if (model.delay != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 15, end: 15),
+              child: BookingDelayBadge(delay: model.delay, topSpacing: 8),
+            ),
           if (model.isInstant) _buildInstantBanner(model),
           if ((currentBookingModel ?? model).hasSuggestedTime) ...[
             const SizedBox(height: 10),
@@ -1263,7 +1281,8 @@ class BookingDetailsState extends State<BookingDetails> {
       return (value.isEmpty || value == key) ? fallback : value;
     }
 
-    final bool hasEta = model.instantEtaMin != null && model.instantEtaMax != null;
+    final bool hasEta =
+        model.instantEtaMin != null && model.instantEtaMax != null;
     return CustomContainer(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 10),
@@ -1290,7 +1309,10 @@ class BookingDetailsState extends State<BookingDetails> {
                     color: const Color(0xFF92400E),
                   ),
                 CustomText(
-                  t('assignNearestHint', 'Assign the nearest available technician'),
+                  t(
+                    'assignNearestHint',
+                    'Assign the nearest available technician',
+                  ),
                   fontSize: 12,
                   color: const Color(0xFF92400E),
                 ),

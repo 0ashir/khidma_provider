@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../app/generalImports.dart';
 import '../../../../cubits/providerOnlineStatusCubit.dart';
@@ -23,6 +24,18 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   /// re-reads their status periodically and when the app is resumed.
   static const Duration _teamRefreshInterval = Duration(seconds: 30);
   Timer? _teamRefreshTimer;
+  Timer? _availabilityRefreshTimer;
+  final SlotManagementRepository _slotRepository = SlotManagementRepository();
+  SlotSettings? _cachedSlotSettings;
+  final GlobalKey _scheduledTimeKey = GlobalKey();
+  DateTime? _nextScheduledSlot;
+  bool _availabilityLoaded = false;
+  bool _availabilityFailed = false;
+  bool _checkingAvailability = false;
+  bool _refreshNextAfterCurrent = false;
+  bool _refreshingAfterSave = false;
+  int _slotSettingsRevision = 0;
+  late final String _providerId;
 
   static const Color _green = Color(0xFF22A447);
   static const Color _grey = Color(0xFF9CA3AF);
@@ -35,7 +48,8 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   final Set<String> _togglingIds = {};
 
   /// "Owner works as technician" (null until loaded / older server).
-  final OwnerTechnicianRepository _ownerRepository = OwnerTechnicianRepository();
+  final OwnerTechnicianRepository _ownerRepository =
+      OwnerTechnicianRepository();
   OwnerTechnicianStatus? _owner;
   bool _ownerBusy = false;
   static bool _ownerLocationAsked = false;
@@ -43,12 +57,22 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   @override
   void initState() {
     super.initState();
+    _providerId =
+        HiveRepository.getProviderDetails().providerInformation?.id ?? '';
     WidgetsBinding.instance.addObserver(this);
     refresh();
     _teamRefreshTimer = Timer.periodic(_teamRefreshInterval, (_) {
       if (_togglingIds.isEmpty) {
         _loadTeam();
         _refreshProviderStatus();
+      }
+    });
+    _availabilityRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      final settings = _cachedSlotSettings;
+      if (settings == null) {
+        unawaited(_loadNextScheduledSlot());
+      } else if (mounted) {
+        setState(() => _nextScheduledSlot = _minimumBookingTime(settings));
       }
     });
   }
@@ -58,6 +82,7 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     if (state == AppLifecycleState.resumed && _togglingIds.isEmpty) {
       _loadTeam();
       _refreshProviderStatus();
+      unawaited(_loadNextScheduledSlot());
     }
   }
 
@@ -71,6 +96,7 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   @override
   void dispose() {
     _teamRefreshTimer?.cancel();
+    _availabilityRefreshTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _statusCubit.close();
     super.dispose();
@@ -80,7 +106,94 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   Future<void> refresh() async {
     _statusCubit.fetch();
     unawaited(_loadOwner());
+    unawaited(_loadNextScheduledSlot());
     await _loadTeam();
+  }
+
+  DateTime _minimumBookingTime(SlotSettings settings) {
+    final notice = switch (settings.minAdvanceBookingUnit) {
+      'minutes' => Duration(minutes: settings.minAdvanceBookingValue),
+      'days' => Duration(days: settings.minAdvanceBookingValue),
+      _ => Duration(hours: settings.minAdvanceBookingValue),
+    };
+    return DateTime.now().add(notice);
+  }
+
+  Future<void> _loadNextScheduledSlot() async {
+    if (_checkingAvailability) {
+      _refreshNextAfterCurrent = true;
+      return;
+    }
+    _checkingAvailability = true;
+    final revision = _slotSettingsRevision;
+    try {
+      final configuration = await _slotRepository.getSlotConfigurations();
+      final settings = configuration.slotSettings;
+      if (revision == _slotSettingsRevision) _cachedSlotSettings = settings;
+      final next = _minimumBookingTime(settings);
+      if (!mounted || revision != _slotSettingsRevision) return;
+      setState(() {
+        _nextScheduledSlot = next;
+        _availabilityLoaded = true;
+        _availabilityFailed = false;
+        _refreshingAfterSave = false;
+      });
+      try {
+        await HiveRepository.storeNextScheduledSlot(_providerId, next);
+      } catch (_) {
+        // A failed disk write must not hide the freshly fetched slot.
+      }
+    } catch (_) {
+      if (!mounted || revision != _slotSettingsRevision) return;
+      setState(() {
+        _availabilityLoaded = true;
+        _availabilityFailed = true;
+        _refreshingAfterSave = false;
+      });
+    } finally {
+      _checkingAvailability = false;
+      if (_refreshNextAfterCurrent && mounted) {
+        _refreshNextAfterCurrent = false;
+        unawaited(_loadNextScheduledSlot());
+      }
+    }
+  }
+
+  String _scheduledHint(bool? enabled) {
+    if (_refreshingAfterSave) {
+      return '${_t('next', 'Next')}: ${_t('calculatingNextTime', 'Calculating....')}';
+    }
+    if (enabled == false || !_availabilityLoaded) {
+      return _t('scheduledBookingsHint', 'Today & next 7 days');
+    }
+    if (_availabilityFailed && _nextScheduledSlot == null) {
+      return _t('scheduledAvailabilityUnavailable', 'Availability unavailable');
+    }
+    final next = _nextScheduledSlot;
+    if (next == null) return _t('noScheduledSlotsLbl', 'No available slots');
+    final now = DateTime.now();
+    if (!next.isAfter(now)) {
+      return _t('scheduledBookingsHint', 'Today & next 7 days');
+    }
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(next.year, next.month, next.day);
+    final language = Localizations.localeOf(context).languageCode;
+    String time;
+    String date;
+    try {
+      time = DateFormat.jm(language).format(next);
+      date = day == today
+          ? _t('today', 'Today')
+          : day == DateTime(today.year, today.month, today.day + 1)
+          ? _t('tomorrow', 'Tomorrow')
+          : DateFormat('EEE, d MMM', language).format(next);
+    } catch (_) {
+      time = DateFormat.jm('en').format(next);
+      date = day == today
+          ? _t('today', 'Today')
+          : DateFormat('EEE, d MMM', 'en').format(next);
+    }
+    return '${_t('next', 'Next')}: $date, $time';
   }
 
   Future<void> _loadOwner() async {
@@ -107,7 +220,10 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     }
   }
 
-  Future<void> _updateOwner(Future<OwnerTechnicianStatus> Function() call, String okMessage) async {
+  Future<void> _updateOwner(
+    Future<OwnerTechnicianStatus> Function() call,
+    String okMessage,
+  ) async {
     if (_ownerBusy) return;
     setState(() => _ownerBusy = true);
     try {
@@ -169,12 +285,18 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     });
   }
 
-  void _setOnlineLocally(String id, {required int active, required int available}) {
+  void _setOnlineLocally(
+    String id, {
+    required int active,
+    required int available,
+  }) {
     setState(() {
       _team = _team
-          .map((e) => e.id == id
-              ? e.copyWith(active: active, isAvailable: available)
-              : e)
+          .map(
+            (e) => e.id == id
+                ? e.copyWith(active: active, isAvailable: available)
+                : e,
+          )
           .toList();
     });
   }
@@ -223,6 +345,314 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
 
   void _onSwitch(BookingSwitch which, bool currentlyOn) {
     _statusCubit.setSwitch(which, !currentlyOn);
+  }
+
+  Future<void> _editBookingNotice() async {
+    final anchor =
+        _scheduledTimeKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (anchor == null || overlay == null) return;
+    final offset = anchor.localToGlobal(Offset.zero, ancestor: overlay);
+    final position = RelativeRect.fromLTRB(
+      offset.dx,
+      offset.dy + anchor.size.height + 4,
+      overlay.size.width - offset.dx - anchor.size.width,
+      0,
+    );
+
+    final settingsState = ValueNotifier<Object?>(_cachedSlotSettings);
+    var menuOpen = true;
+    if (_cachedSlotSettings == null) {
+      unawaited(
+        _slotRepository
+            .getSlotConfigurations()
+            .then((configuration) {
+              _cachedSlotSettings = configuration.slotSettings;
+              if (menuOpen) settingsState.value = configuration.slotSettings;
+            })
+            .catchError((Object error) {
+              if (menuOpen) settingsState.value = error;
+            }),
+      );
+    }
+    final controller = TextEditingController(
+      text: _cachedSlotSettings?.minAdvanceBookingValue.toString() ?? '',
+    );
+    var unit = _cachedSlotSettings?.minAdvanceBookingUnit ?? 'hours';
+    var saving = false;
+    var saved = false;
+    final popupWidth = min(360.0, overlay.size.width - 32);
+    final fieldColor = Color.alphaBlend(
+      context.colorScheme.surfaceDim.withAlpha(20),
+      context.colorScheme.primaryColor,
+    );
+    await showMenu<void>(
+      context: context,
+      position: position,
+      color: context.colorScheme.primaryColor,
+      constraints: BoxConstraints(minWidth: popupWidth, maxWidth: popupWidth),
+      items: [
+        PopupMenuItem<void>(
+          enabled: false,
+          padding: const EdgeInsets.all(16),
+          child: StatefulBuilder(
+            builder: (menuContext, updateMenu) => ValueListenableBuilder<Object?>(
+              valueListenable: settingsState,
+              builder: (menuContext, loadedSettings, _) {
+                if (loadedSettings is! SlotSettings) {
+                  return SizedBox(
+                    width: popupWidth - 32,
+                    height: 120,
+                    child: Center(
+                      child: loadedSettings == null
+                          ? const CircularProgressIndicator()
+                          : Text(loadedSettings.toString()),
+                    ),
+                  );
+                }
+                final settings = loadedSettings;
+                if (controller.text.isEmpty) {
+                  controller.text = settings.minAdvanceBookingValue.toString();
+                  unit = settings.minAdvanceBookingUnit;
+                }
+                return SizedBox(
+                  width: popupWidth - 32,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: _t(
+                                'minAdvanceBooking',
+                                'Minimum Advance Booking',
+                              ),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: context.colorScheme.blackColor,
+                              ),
+                            ),
+                            const TextSpan(
+                              text: ' *',
+                              style: TextStyle(color: AppColors.redColor),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CustomTextFormField(
+                              controller: controller,
+                              textInputType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              showFullBorder: true,
+                              bottomPadding: 0,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 100,
+                            child: DropdownButtonFormField<String>(
+                              initialValue: unit,
+                              isExpanded: true,
+                              isDense: true,
+                              alignment: Alignment.center,
+                              iconSize: 12,
+                              icon: SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CustomSvgPicture(
+                                  svgImage: AppAssets.spDown,
+                                  color: context.colorScheme.accentColor,
+                                  height: 7,
+                                  width: 7,
+                                ),
+                              ),
+                              style: TextStyle(
+                                color: context.colorScheme.accentColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              decoration: InputDecoration(
+                                constraints: const BoxConstraints(
+                                  minHeight: 55,
+                                ),
+                                contentPadding: const EdgeInsets.all(12),
+                                isDense: true,
+                                filled: true,
+                                fillColor: fieldColor,
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    width: 0.5,
+                                    color: context.colorScheme.blackColor
+                                        .withAlpha(50),
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide: BorderSide(
+                                    color: context.colorScheme.accentColor,
+                                  ),
+                                ),
+                              ),
+                              dropdownColor: fieldColor,
+                              selectedItemBuilder: (context) =>
+                                  ['hours', 'minutes', 'days']
+                                      .map(
+                                        (value) => Center(
+                                          child: CustomText(
+                                            _t(value, value),
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                              items: ['hours', 'minutes', 'days'].map((value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: CustomText(
+                                    _t(value, value),
+                                    fontSize: 13,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: saving
+                                  ? null
+                                  : (value) {
+                                      if (value != null)
+                                        updateMenu(() => unit = value);
+                                    },
+                            ),
+                          ),
+                        ],
+                      ),
+                      CustomText(
+                        _t(
+                          'minAdvanceBookingHint',
+                          'Earliest a customer can book before service start.',
+                        ),
+                        fontSize: 12,
+                        color: context.colorScheme.lightGreyColor,
+                      ),
+                      const SizedBox(height: 12),
+                      CustomRoundedButton(
+                        showBorder: false,
+                        widthPercentage: 1,
+                        width: popupWidth - 32,
+                        backgroundColor: context.colorScheme.accentColor,
+                        titleColor: AppColors.whiteColors,
+                        onTap: () async {
+                          if (saving) return;
+                          final value = int.tryParse(controller.text.trim());
+                          if (value == null || value < 1) {
+                            UiUtils.showMessage(
+                              context,
+                              _t('enterValidTime', 'Enter a valid time'),
+                              ToastificationType.warning,
+                            );
+                            return;
+                          }
+                          updateMenu(() => saving = true);
+                          setState(() => _refreshingAfterSave = true);
+                          try {
+                            final result = await _slotRepository
+                                .manageSlotConfigurations(
+                                  parameters: {
+                                    'type': 'slot_configurations',
+                                    'slot_interval': settings.slotInterval,
+                                    'allow_multiple_bookings':
+                                        settings.allowMultipleBookings,
+                                    'slot_capacity': settings.slotCapacity,
+                                    'min_advance_booking_value': value,
+                                    'min_advance_booking_unit': unit,
+                                    'max_advance_booking_days':
+                                        settings.maxAdvanceBookingDays,
+                                    'same_day_booking': settings.sameDayBooking,
+                                    'buffer_before': settings.bufferBefore,
+                                    'buffer_after': settings.bufferAfter,
+                                  },
+                                );
+                            if (result['error'] == true) {
+                              throw StateError(
+                                result['message']?.toString() ??
+                                    'Something went wrong',
+                              );
+                            }
+                            _cachedSlotSettings = SlotSettings(
+                              slotInterval: settings.slotInterval,
+                              allowMultipleBookings:
+                                  settings.allowMultipleBookings,
+                              slotCapacity: settings.slotCapacity,
+                              minAdvanceBookingValue: value,
+                              minAdvanceBookingUnit: unit,
+                              maxAdvanceBookingDays:
+                                  settings.maxAdvanceBookingDays,
+                              sameDayBooking: settings.sameDayBooking,
+                              bufferBefore: settings.bufferBefore,
+                              bufferAfter: settings.bufferAfter,
+                            );
+                            if (!mounted || !menuContext.mounted) return;
+                            saved = true;
+                            _slotSettingsRevision++;
+                            setState(() {
+                              _nextScheduledSlot = _minimumBookingTime(
+                                _cachedSlotSettings!,
+                              );
+                              _availabilityLoaded = true;
+                              _availabilityFailed = false;
+                              _refreshingAfterSave = false;
+                            });
+                            Navigator.pop(menuContext);
+                            unawaited(_loadNextScheduledSlot());
+                          } catch (error) {
+                            if (!mounted || !menuContext.mounted) return;
+                            updateMenu(() => saving = false);
+                            setState(() => _refreshingAfterSave = false);
+                            UiUtils.showMessage(
+                              context,
+                              error.toString(),
+                              ToastificationType.error,
+                            );
+                          }
+                        },
+                        child: saving
+                            ? CustomCircularProgressIndicator(
+                                color: AppColors.whiteColors,
+                              )
+                            : CustomText(
+                                _t('saveBtn', 'Save'),
+                                color: AppColors.whiteColors,
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+    menuOpen = false;
+    // showMenu completes when pop starts; its fields remain mounted during the
+    // reverse animation, so keep their controllers alive until it finishes.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    controller.dispose();
+    settingsState.dispose();
+    if (saved && mounted) {
+      UiUtils.showMessage(
+        context,
+        _t('saved', 'Saved'),
+        ToastificationType.success,
+      );
+    }
   }
 
   @override
@@ -294,7 +724,7 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
               BookingSwitch.scheduled,
               Icons.calendar_month_rounded,
               _t('scheduledBookingsLbl', 'Scheduled Bookings'),
-              _t('scheduledBookingsHint', 'Tomorrow & next 7 days'),
+              _scheduledHint(state.scheduled),
             ),
           ],
         );
@@ -334,11 +764,44 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
                 maxLines: 1,
               ),
               const SizedBox(height: 2),
-              CustomText(
-                hint,
-                fontSize: 12,
-                color: context.colorScheme.lightGreyColor,
-                maxLines: 1,
+              GestureDetector(
+                key: which == BookingSwitch.scheduled
+                    ? _scheduledTimeKey
+                    : null,
+                behavior: HitTestBehavior.opaque,
+                onTap: which == BookingSwitch.scheduled
+                    ? _editBookingNotice
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: CustomText(
+                          hint,
+                          fontSize: 12,
+                          color:
+                              which == BookingSwitch.scheduled &&
+                                  on == true &&
+                                  _nextScheduledSlot != null &&
+                                  _nextScheduledSlot!.isAfter(DateTime.now())
+                              ? const Color(0xFF4B56D9)
+                              : context.colorScheme.lightGreyColor,
+                          maxLines: 1,
+                        ),
+                      ),
+                      if (which == BookingSwitch.scheduled) ...[
+                        const SizedBox(width: 5),
+                        const Icon(
+                          Icons.edit_outlined,
+                          size: 14,
+                          color: Color(0xFF4B56D9),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -396,12 +859,17 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
               Container(
                 width: 6,
                 height: 6,
-                decoration: BoxDecoration(color: online ? _green : _grey, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: online ? _green : _grey,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 4),
               Flexible(
                 child: CustomText(
-                  online ? _t('onlineLbl', 'Online') : _t('offlineLbl', 'Offline'),
+                  online
+                      ? _t('onlineLbl', 'Online')
+                      : _t('offlineLbl', 'Offline'),
                   fontSize: 10,
                   maxLines: 1,
                   color: context.colorScheme.lightGreyColor,
@@ -418,16 +886,17 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     // "Me (Owner)" is always in the team (null only on an older server).
     final bool showOwner = _owner != null;
     final Widget addTeamHint = GestureDetector(
-      onTap: () => Navigator.of(context)
-          .pushNamed(Routes.manageHandymen)
-          .then((_) => _loadTeam()),
+      onTap: () => Navigator.of(
+        context,
+      ).pushNamed(Routes.manageHandymen).then((_) => _loadTeam()),
       child: CustomText(
         _t('noTeamMembersLbl', 'No handymen yet. Tap to add your team.'),
         fontSize: 12,
         color: context.colorScheme.lightGreyColor,
       ),
     );
-    final String lang = HiveRepository.getCurrentLanguage()?.languageCode ?? 'en';
+    final String lang =
+        HiveRepository.getCurrentLanguage()?.languageCode ?? 'en';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -473,10 +942,7 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
               },
             ),
           ),
-          if (_team.isEmpty) ...[
-            const SizedBox(height: 6),
-            addTeamHint,
-          ],
+          if (_team.isEmpty) ...[const SizedBox(height: 6), addTeamHint],
         ],
       ],
     );
@@ -487,8 +953,9 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     // Online = account switched on by the provider AND the handyman is
     // online on their own dashboard.
     final bool online = active && handyman.available;
-    final String statusText =
-        online ? _t('onlineLbl', 'Online') : _t('offlineLbl', 'Offline');
+    final String statusText = online
+        ? _t('onlineLbl', 'Online')
+        : _t('offlineLbl', 'Offline');
     final Color statusColor = online ? _green : _grey;
 
     return SizedBox(

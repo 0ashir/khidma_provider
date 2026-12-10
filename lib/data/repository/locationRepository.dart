@@ -46,10 +46,8 @@ class LocationRepository {
         permission == LocationPermission.whileInUse) {
       final Position position = await getLocationDataAndStoreIntoHive();
 
-      final List<Placemark> placeMark = await Geocoding().placemarkFromCoordinates(
-        position.latitude,
-        position.longitude,
-      );
+      final List<Placemark> placeMark = await Geocoding()
+          .placemarkFromCoordinates(position.latitude, position.longitude);
 
       return placeMark;
     }

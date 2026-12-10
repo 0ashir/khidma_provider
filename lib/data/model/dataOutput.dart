@@ -3,8 +3,16 @@
 its like dynamic, instead of creating new model for data output we use T, or any english Capital
 alphabets you can use any like <B>*/
 class DataOutput<T> {
-  DataOutput({required this.total, required this.modelList, this.extraData});
+  DataOutput({
+    required this.total,
+    required this.modelList,
+    this.extraData,
+    this.unchanged = false,
+  });
   final int total;
+
+  /// Fresh data is the same as the cached copy already shown.
+  final bool unchanged;
   final List<T> modelList;
   final ExtraData? extraData;
 

@@ -54,7 +54,24 @@ class FetchHandymenCubit extends Cubit<FetchHandymenState> {
   Future<void> fetchHandymen({String search = ''}) async {
     try {
       _search = search;
-      emit(FetchHandymenInProgress());
+      bool showingCache = false;
+      if (search.trim().isEmpty && state is! FetchHandymenSuccess) {
+        try {
+          final DataOutput<HandymanModel> cached = await _repository
+              .getHandymen(offset: 0, cachedOnly: true);
+          emit(
+            FetchHandymenSuccess(
+              handymen: cached.modelList,
+              isLoadingMore: false,
+              loadingMoreError: false,
+              offset: 0,
+              total: cached.total,
+            ),
+          );
+          showingCache = true;
+        } catch (_) {}
+      }
+      if (!showingCache) emit(FetchHandymenInProgress());
       final DataOutput<HandymanModel> result = await _repository.getHandymen(
         offset: 0,
         search: _search,

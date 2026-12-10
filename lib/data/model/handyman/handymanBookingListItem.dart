@@ -1,4 +1,5 @@
 import '../booking/assignedHandymanModel.dart';
+import '../bookingOverviewModels.dart';
 
 class HandymanBookingListItem {
   final String id;
@@ -30,6 +31,9 @@ class HandymanBookingListItem {
   final String currency;
   final int? currencyDecimalPlaces;
 
+  /// Start or completion delay being timed right now, if any.
+  final BookingDelay? delay;
+
   const HandymanBookingListItem({
     required this.id,
     required this.customer,
@@ -55,6 +59,7 @@ class HandymanBookingListItem {
     this.invoiceNo,
     this.currency = '',
     this.currencyDecimalPlaces,
+    this.delay,
   });
 
   factory HandymanBookingListItem.fromJson(Map<String, dynamic> json) {
@@ -105,6 +110,7 @@ class HandymanBookingListItem {
       currencyDecimalPlaces: int.tryParse(
         json['currency_decimal_places']?.toString() ?? '',
       ),
+      delay: BookingDelay.fromJson(json['delay']),
     );
   }
 
@@ -141,6 +147,7 @@ class HandymanBookingListItem {
       invoiceNo: invoiceNo,
       currency: currency,
       currencyDecimalPlaces: currencyDecimalPlaces,
+      delay: delay,
     );
   }
 

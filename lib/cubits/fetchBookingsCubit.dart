@@ -50,13 +50,47 @@ class FetchBookingsCubit extends Cubit<FetchBookingsState> {
   FetchBookingsCubit() : super(FetchBookingsInitial());
   final BookingsRepository _bookingsRepository = BookingsRepository();
 
+  /// Filters of the bookings overview screen; null for the other callers
+  /// (home screen, language change), which use the old status filter.
+  BookingListQuery? _query;
+
+  /// Latest list request; older responses are dropped.
+  int _request = 0;
+
   Future<void> fetchBookings({
     String? status,
     String? customRequestOrder,
     String? fetchBothBookings,
+    BookingListQuery? query,
   }) async {
+    _query = query;
+    final int request = ++_request;
+    bool showingCache = false;
+    if (query != null) {
+      // Show the last saved list at once, then refresh it in the background.
+      try {
+        final DataOutput<BookingsModel> cached = await _bookingsRepository
+            .fetchBooking(
+              offset: 0,
+              status: status,
+              query: query,
+              cachedOnly: true,
+            );
+        if (request != _request || isClosed) return;
+        emit(
+          FetchBookingsSuccess(
+            isLoadingMoreBookings: false,
+            loadingMoreBookingsError: false,
+            bookings: cached.modelList,
+            offset: 0,
+            total: cached.total,
+          ),
+        );
+        showingCache = true;
+      } catch (_) {}
+    }
     try {
-      emit(FetchBookingsInProgress());
+      if (!showingCache) emit(FetchBookingsInProgress());
 
       final DataOutput<BookingsModel> result = await _bookingsRepository
           .fetchBooking(
@@ -64,7 +98,11 @@ class FetchBookingsCubit extends Cubit<FetchBookingsState> {
             status: status,
             customRequestOrder: customRequestOrder,
             fetchBothBookings: fetchBothBookings,
+            query: query,
           );
+      if (request != _request || isClosed) return;
+      // Nothing changed since the saved copy on screen: no rebuild.
+      if (showingCache && result.unchanged) return;
 
       emit(
         FetchBookingsSuccess(
@@ -76,6 +114,9 @@ class FetchBookingsCubit extends Cubit<FetchBookingsState> {
         ),
       );
     } catch (e) {
+      if (request != _request || isClosed) return;
+      // Offline: keep the saved list instead of an error screen.
+      if (showingCache) return;
       emit(FetchBookingsFailure(e.toString()));
     }
   }
@@ -98,6 +139,7 @@ class FetchBookingsCubit extends Cubit<FetchBookingsState> {
               offset: (state as FetchBookingsSuccess).offset + UiUtils.limit,
               status: status,
               customRequestOrder: customRequestOrder,
+              query: _query,
             );
 
         final FetchBookingsSuccess bookingsState =
@@ -189,51 +231,48 @@ class FetchBookingsDetailsCubit extends FetchBookingsCubit {
   FetchBookingsDetailsCubit() : super();
 
   Future<void> fetchBookingDetails({required String bookingId}) async {
-    try {
-      emit(FetchBookingsInProgress());
-
-      //  check we have this booking in our current state
-      if (state is FetchBookingsSuccess) {
-        final currentBookings = (state as FetchBookingsSuccess).bookings;
-        final existingBooking = currentBookings.firstWhere(
-          (booking) => booking.id == bookingId,
-          orElse: () => BookingsModel(),
-        );
-
-        if (existingBooking.id != null && existingBooking.id!.isNotEmpty) {
-          emit(
-            FetchBookingsSuccess(
-              isLoadingMoreBookings: false,
-              loadingMoreBookingsError: false,
-              bookings: [existingBooking],
-              offset: 0,
-              total: 1,
-            ),
-          );
-          return;
+    final int request = ++_request;
+    final BookingsModel? current = currentSingleBooking;
+    // Already showing this booking (e.g. reload after a status change):
+    // keep it on screen and just refresh.
+    bool showing = current != null && current.id == bookingId;
+    if (!showing) {
+      try {
+        final BookingsModel? cached = await _bookingsRepository
+            .fetchSingleBookingById(bookingId: bookingId, cachedOnly: true);
+        if (request != _request || isClosed) return;
+        if (cached != null) {
+          _emitSingle(cached);
+          showing = true;
         }
-      }
-
-      // If not found in current state, fetch from API
+      } catch (_) {}
+    }
+    try {
+      if (!showing) emit(FetchBookingsInProgress());
       final BookingsModel? booking = await _bookingsRepository
           .fetchSingleBookingById(bookingId: bookingId);
-
+      if (request != _request || isClosed) return;
       if (booking != null) {
-        emit(
-          FetchBookingsSuccess(
-            isLoadingMoreBookings: false,
-            loadingMoreBookingsError: false,
-            bookings: [booking],
-            offset: 0,
-            total: 1,
-          ),
-        );
-      } else {
+        _emitSingle(booking);
+      } else if (!showing) {
         emit(FetchBookingsFailure('Booking not found'));
       }
     } catch (e) {
-      emit(FetchBookingsFailure(e.toString()));
+      if (request != _request || isClosed) return;
+      if (!showing) emit(FetchBookingsFailure(e.toString()));
     }
+  }
+
+  void _emitSingle(BookingsModel booking) {
+    emit(
+      FetchBookingsSuccess(
+        isLoadingMoreBookings: false,
+        loadingMoreBookingsError: false,
+        bookings: [booking],
+        offset: 0,
+        total: 1,
+      ),
+    );
   }
 
   /// Get current single booking if available

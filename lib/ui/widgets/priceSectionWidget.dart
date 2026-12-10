@@ -294,7 +294,7 @@ class PriceSectionWidget extends StatelessWidget {
                         child: CustomText(
                           _getPaymentGatewayDetails(
                             paymentMethod: bookingsModel.paymentMethod ?? '',
-                          ).paymentType.translate(context: context),
+                          ).paymentType.paymentLabel(context),
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
                           color: context.colorScheme.accentColor,
@@ -329,7 +329,7 @@ class PriceSectionWidget extends StatelessWidget {
       case "cod":
         return (paymentType: "cod", paymentImage: AppAssets.cod);
       case "stripe":
-        return (paymentType: "stripe", paymentImage: AppAssets.icStripe);
+        return (paymentType: "paymentOnline", paymentImage: AppAssets.icOnlinePayment);
       case "razorpay":
         return (paymentType: "razorpay", paymentImage: AppAssets.icRazorpay);
       case "paystack":

@@ -10,20 +10,35 @@ class BookingsRepository {
     required String? status,
     String? customRequestOrder,
     String? fetchBothBookings,
+    BookingListQuery? query,
+    bool cachedOnly = false,
   }) async {
     try {
-      final Map<String, dynamic> response = await ApiClient.post(
-        url: ApiUrl.getBookings,
-        parameter: {
-          ApiParam.limit: UiUtils.limit,
-          ApiParam.offset: offset,
-          ApiParam.status: status,
-          ApiParam.order: 'DESC',
-          ApiParam.customRequestOrders: customRequestOrder ?? '',
-          ApiParam.fetchBothBookings: fetchBothBookings,
-        },
-        useAuthToken: true,
-      );
+      // Only the first page of the overview screen is cached.
+      final bool cache = query != null && offset == 0;
+      final Map<String, dynamic> params = query != null
+            ? {
+                ApiParam.limit: UiUtils.limit,
+                ApiParam.offset: offset,
+                ApiParam.order: 'DESC',
+                ...query.toProviderParams(),
+              }
+            : {
+                ApiParam.limit: UiUtils.limit,
+                ApiParam.offset: offset,
+                ApiParam.status: status,
+                ApiParam.order: 'DESC',
+                ApiParam.customRequestOrders: customRequestOrder ?? '',
+                ApiParam.fetchBothBookings: fetchBothBookings,
+              };
+      final Map<String, dynamic> response = cachedOnly
+          ? ApiClient.cached(url: ApiUrl.getBookings, parameter: params)
+          : await ApiClient.post(
+              url: ApiUrl.getBookings,
+              parameter: params,
+              useAuthToken: true,
+              cache: cache,
+            );
       List<BookingsModel> modelList;
       if (response['data'].isEmpty) {
         modelList = [];
@@ -34,9 +49,40 @@ class BookingsRepository {
       }
 
       return DataOutput<BookingsModel>(
-        total: int.parse(response['total'] ?? '0'),
+        total: int.parse(response['total']?.toString() ?? '0'),
         modelList: modelList,
+        unchanged: response[ApiClient.cacheUnchangedKey] == true,
       );
+    } on CacheMissException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(e.toString());
+    }
+  }
+
+  /// Tab counts and summary cards for the bookings overview.
+  Future<BookingsSummary> fetchBookingsSummary(
+    BookingListQuery query, {
+    bool cachedOnly = false,
+  }) async {
+    try {
+      final Map<String, dynamic> response = cachedOnly
+          ? ApiClient.cached(
+              url: ApiUrl.getBookingsSummary,
+              parameter: query.toSummaryParams(),
+            )
+          : await ApiClient.post(
+              url: ApiUrl.getBookingsSummary,
+              parameter: query.toSummaryParams(),
+              useAuthToken: true,
+              cache: true,
+            );
+      final dynamic data = response['data'];
+      return BookingsSummary.fromJson(
+        data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{},
+      );
+    } on CacheMissException {
+      rethrow;
     } catch (e) {
       throw ApiException(e.toString());
     }
@@ -139,17 +185,22 @@ class BookingsRepository {
 
   Future<BookingsModel?> fetchSingleBookingById({
     required String bookingId,
+    bool cachedOnly = false,
   }) async {
     try {
-      final Map<String, dynamic> response = await ApiClient.post(
-        url: ApiUrl.getBookings,
-        parameter: {
-          ApiParam.id: bookingId,
-          ApiParam.limit: '1',
-          ApiParam.offset: '0',
-        },
-        useAuthToken: true,
-      );
+      final Map<String, dynamic> params = {
+        ApiParam.id: bookingId,
+        ApiParam.limit: '1',
+        ApiParam.offset: '0',
+      };
+      final Map<String, dynamic> response = cachedOnly
+          ? ApiClient.cached(url: ApiUrl.getBookings, parameter: params)
+          : await ApiClient.post(
+              url: ApiUrl.getBookings,
+              parameter: params,
+              useAuthToken: true,
+              cache: true,
+            );
 
       if (response['error'] || response['data'].isEmpty) {
         return null;
@@ -157,6 +208,8 @@ class BookingsRepository {
 
       // Return the first booking from the response
       return BookingsModel.fromJson(Map.from(response['data'][0]));
+    } on CacheMissException {
+      rethrow;
     } catch (e) {
       throw ApiException(e.toString());
     }

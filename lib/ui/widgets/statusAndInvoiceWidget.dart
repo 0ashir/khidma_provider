@@ -1,4 +1,5 @@
 import '../../app/generalImports.dart';
+import '../screens/booking/widgets/bookingsOverviewWidgets.dart';
 
 class StatusAndInvoiceWidget extends StatelessWidget {
   const StatusAndInvoiceWidget({super.key, required this.bookingsModel});
@@ -22,7 +23,11 @@ class StatusAndInvoiceWidget extends StatelessWidget {
               CustomText('statusLbl'.translate(context: context)),
               const SizedBox(width: 5),
               CustomText(
-                bookingsModel.translatedStatus.toString().capitalize(),
+                bookingStatusText(
+                  context,
+                  bookingsModel.status,
+                  bookingsModel.translatedStatus,
+                ),
                 color: UiUtils.getStatusColor(
                   context: context,
                   statusVal: bookingsModel.status.toString(),

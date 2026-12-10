@@ -11,6 +11,8 @@ class HandymanBookingsRepository {
     String? search,
     String sort = 'date_of_service',
     String order = 'DESC',
+    BookingListQuery? query,
+    bool cachedOnly = false,
   }) async {
     try {
       final Map<String, dynamic> params = {
@@ -18,6 +20,9 @@ class HandymanBookingsRepository {
         ApiParam.offset: offset,
         ApiParam.order: order,
         ApiParam.sort: sort,
+        if (query != null) ...query.dateParams,
+        if (query?.statusGroup.apiValue != null)
+          'status_group': query!.statusGroup.apiValue,
       };
       if (status != null && status.isNotEmpty) {
         params[ApiParam.status] = status;
@@ -26,11 +31,14 @@ class HandymanBookingsRepository {
         params[ApiParam.search] = search;
       }
 
-      final Map<String, dynamic> response = await ApiClient.post(
-        url: ApiUrl.handymanGetBookings,
-        parameter: params,
-        useAuthToken: true,
-      );
+      final Map<String, dynamic> response = cachedOnly
+          ? ApiClient.cached(url: ApiUrl.handymanGetBookings, parameter: params)
+          : await ApiClient.post(
+              url: ApiUrl.handymanGetBookings,
+              parameter: params,
+              useAuthToken: true,
+              cache: query != null && offset == 0,
+            );
 
       final List<HandymanBookingListItem> modelList;
       if (response['data'] == null ||
@@ -52,7 +60,38 @@ class HandymanBookingsRepository {
       return DataOutput<HandymanBookingListItem>(
         total: int.tryParse(response['total']?.toString() ?? '0') ?? 0,
         modelList: modelList,
+        unchanged: response[ApiClient.cacheUnchangedKey] == true,
       );
+    } on CacheMissException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(e.toString());
+    }
+  }
+
+  /// Tab counts and summary cards for the technician's own bookings.
+  Future<BookingsSummary> fetchBookingsSummary(
+    BookingListQuery query, {
+    bool cachedOnly = false,
+  }) async {
+    try {
+      final Map<String, dynamic> response = cachedOnly
+          ? ApiClient.cached(
+              url: ApiUrl.handymanGetBookingsSummary,
+              parameter: query.dateParams,
+            )
+          : await ApiClient.post(
+              url: ApiUrl.handymanGetBookingsSummary,
+              parameter: query.dateParams,
+              useAuthToken: true,
+              cache: true,
+            );
+      final dynamic data = response['data'];
+      return BookingsSummary.fromJson(
+        data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{},
+      );
+    } on CacheMissException {
+      rethrow;
     } catch (e) {
       throw ApiException(e.toString());
     }
@@ -60,13 +99,21 @@ class HandymanBookingsRepository {
 
   Future<HandymanBookingDetail> fetchBookingDetails({
     required String orderId,
+    bool cachedOnly = false,
   }) async {
     try {
-      final Map<String, dynamic> response = await ApiClient.post(
-        url: ApiUrl.handymanGetBookingDetails,
-        parameter: {ApiParam.orderId: orderId},
-        useAuthToken: true,
-      );
+      final Map<String, dynamic> params = {ApiParam.orderId: orderId};
+      final Map<String, dynamic> response = cachedOnly
+          ? ApiClient.cached(
+              url: ApiUrl.handymanGetBookingDetails,
+              parameter: params,
+            )
+          : await ApiClient.post(
+              url: ApiUrl.handymanGetBookingDetails,
+              parameter: params,
+              useAuthToken: true,
+              cache: true,
+            );
 
       if (response['error'] == true) {
         throw ApiException(response['message']?.toString() ?? 'fetchFailed');
@@ -78,6 +125,8 @@ class HandymanBookingsRepository {
           : Map<String, dynamic>.from(data);
 
       return HandymanBookingDetail.fromJson(detailJson);
+    } on CacheMissException {
+      rethrow;
     } catch (e) {
       throw ApiException(e.toString());
     }

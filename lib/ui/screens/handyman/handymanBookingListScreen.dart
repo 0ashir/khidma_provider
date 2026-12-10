@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/generalImports.dart';
+import '../../../cubits/bookingsSummaryCubit.dart';
+import '../../../data/repository/handyman/handymanBookingsRepository.dart';
+import '../booking/widgets/bookingsOverviewWidgets.dart';
 
 class HandymanBookingListScreen extends StatefulWidget {
   const HandymanBookingListScreen({super.key, required this.scrollController});
@@ -13,51 +16,13 @@ class HandymanBookingListScreen extends StatefulWidget {
 }
 
 class _HandymanBookingListScreenState extends State<HandymanBookingListScreen>
-    with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
-  late final AnimationController _animationController = AnimationController(
-    vsync: this,
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
+  BookingListQuery _query = const BookingListQuery();
+
+  late final BookingsSummaryCubit _summaryCubit = BookingsSummaryCubit(
+    HandymanBookingsRepository().fetchBookingsSummary,
+    cachedLoader: (q) => HandymanBookingsRepository().fetchBookingsSummary(q, cachedOnly: true),
   );
-  late final Animation<double> fontAnimation =
-      Tween<double>(begin: 22.0, end: 20.0).animate(
-        CurvedAnimation(
-          parent: _animationController,
-          curve: Curves.easeInOut,
-          reverseCurve: Curves.easeInOut,
-        ),
-      );
-  late final Animation<double> fontAnimation2 =
-      Tween<double>(begin: 16.0, end: 8.0).animate(
-        CurvedAnimation(
-          parent: _animationController,
-          curve: Curves.easeInOut,
-          reverseCurve: Curves.easeInOut,
-        ),
-      );
-
-  void _headerScrollListener() {
-    _animationController.value = UiUtils.inRange(
-      currentValue: widget.scrollController.offset,
-      minValue: widget.scrollController.position.minScrollExtent,
-      maxValue: widget.scrollController.position.maxScrollExtent,
-      newMaxValue: 1.0,
-      newMinValue: 0.0,
-    );
-  }
-
-  static const List<String?> _statusValues = [
-    null,
-    'confirmed',
-    'on_the_way',
-    'arrived',
-    'started',
-    'booking_ended',
-    'completed',
-    'cancelled',
-  ];
-
-  int _selectedFilterIndex = 0;
-  final TextEditingController _searchController = TextEditingController();
-  Timer? _debounce;
 
   @override
   bool get wantKeepAlive => true;
@@ -65,59 +30,41 @@ class _HandymanBookingListScreenState extends State<HandymanBookingListScreen>
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(_onSearchChanged);
-    widget.scrollController.addListener(_headerScrollListener);
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<HandymanBookingsCubit>().fetchBookings();
+      _reload();
+      if (context.read<HandymanProfileCubit>().state
+          is! HandymanProfileSuccess) {
+        context.read<HandymanProfileCubit>().fetchProfile();
+      }
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) _reload();
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _searchController.removeListener(_onSearchChanged);
-    _searchController.dispose();
-    widget.scrollController.removeListener(_headerScrollListener);
-    _animationController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _summaryCubit.close();
     super.dispose();
   }
 
-  void _onSearchChanged() {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      final query = _searchController.text.trim();
-      context.read<HandymanBookingsCubit>().fetchBookings(
-        status: _statusValues[_selectedFilterIndex],
-        search: query.isEmpty ? null : query,
-      );
-    });
+  void _reload() {
+    context.read<HandymanBookingsCubit>().fetchBookings(query: _query);
+    _summaryCubit.load(_query);
   }
 
-  void _onFilterTap(int index) {
-    if (_selectedFilterIndex == index) return;
-    setState(() => _selectedFilterIndex = index);
-    final query = _searchController.text.trim();
-    context.read<HandymanBookingsCubit>().fetchBookings(
-      status: _statusValues[index],
-      search: query.isEmpty ? null : query,
-    );
+  void _apply(BookingListQuery query) {
+    setState(() => _query = query);
+    _reload();
   }
-
-  List<String> _filterLabels() => [
-    'all'.translate(context: context),
-    'confirmed'.translate(context: context),
-    'on_the_way'.translate(context: context),
-    'arrived'.translate(context: context),
-    'started'.translate(context: context),
-    'booking_ended'.translate(context: context),
-    'completed'.translate(context: context),
-    'cancelled'.translate(context: context),
-  ];
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final labels = _filterLabels();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: UiUtils.getSystemUiOverlayStyle(context: context),
       child: SafeArea(
@@ -125,141 +72,12 @@ class _HandymanBookingListScreenState extends State<HandymanBookingListScreen>
           backgroundColor: context.colorScheme.primaryColor,
           body: NestedScrollView(
             controller: widget.scrollController,
-            headerSliverBuilder: (context, innerBoxIsScrolled) {
-              return [
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: LongAppBarPersistentHeaderDelegate(
-                    child: AnimatedBuilder(
-                      animation: _animationController,
-                      builder: (context, _) {
-                        return Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            Column(
-                              children: [
-                                CustomText(
-                                  'bookingsTitleLbl'.translate(
-                                    context: context,
-                                  ),
-                                  fontSize: fontAnimation.value,
-                                  fontWeight: FontWeight.bold,
-                                  color: context.colorScheme.blackColor,
-                                ),
-                                BlocBuilder<
-                                  HandymanBookingsCubit,
-                                  HandymanBookingsState
-                                >(
-                                  builder: (context, state) {
-                                    if (state is HandymanBookingsSuccess) {
-                                      return HeadingAmountAnimation(
-                                        key: ValueKey(state.total),
-                                        text:
-                                            '${state.total} ${'bookingsTitleLbl'.translate(context: context)}',
-                                        textStyle: TextStyle(
-                                          color: context
-                                              .colorScheme
-                                              .lightGreyColor,
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: fontAnimation2.value,
-                                        ),
-                                      );
-                                    }
-                                    return SizedBox(
-                                      width:
-                                          MediaQuery.of(context).size.width *
-                                          0.7,
-                                      height: fontAnimation2.value + 8,
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 10),
-                                const CustomShadowLineForDevider(
-                                  direction: ShadowDirection.centerToSides,
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: 55,
-                              child: ListView.builder(
-                                scrollDirection: Axis.horizontal,
-                                itemCount: labels.length,
-                                itemBuilder: (context, index) {
-                                  final selected =
-                                      _selectedFilterIndex == index;
-                                  return CustomInkWellContainer(
-                                    onTap: () => _onFilterTap(index),
-                                    child: CustomContainer(
-                                      color: selected
-                                          ? context.colorScheme.accentColor
-                                          : Colors.transparent,
-                                      borderRadius: UiUtils.borderRadiusOf10,
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 10,
-                                      ),
-                                      constraints: const BoxConstraints(
-                                        minWidth: 90,
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          labels[index],
-                                          style: TextStyle(
-                                            color: selected
-                                                ? AppColors.whiteColors
-                                                : context
-                                                      .colorScheme
-                                                      .blackColor,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ];
-            },
+            headerSliverBuilder: (context, innerBoxIsScrolled) => [
+              SliverToBoxAdapter(child: _header(context)),
+            ],
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Padding(
-                //   padding: const EdgeInsetsDirectional.fromSTEB(15, 0, 15, 0),
-                //   child: CustomTextFormField(
-                //     controller: _searchController,
-                //     hintText: 'searchBookings'.translate(context: context),
-                //     textInputAction: TextInputAction.search,
-                //     onSubmit: () {
-                //       _debounce?.cancel();
-                //       final query = _searchController.text.trim();
-                //       context.read<HandymanBookingsCubit>().fetchBookings(
-                //         status: _statusValues[_selectedFilterIndex],
-                //         search: query.isEmpty ? null : query,
-                //       );
-                //     },
-                //     suffixIcon: IconButton(
-                //       icon: Icon(
-                //         Icons.search,
-                //         color: context.colorScheme.accentColor,
-                //       ),
-                //       onPressed: () {
-                //         _debounce?.cancel();
-                //         final query = _searchController.text.trim();
-                //         context.read<HandymanBookingsCubit>().fetchBookings(
-                //           status: _statusValues[_selectedFilterIndex],
-                //           search: query.isEmpty ? null : query,
-                //         );
-                //       },
-                //     ),
-                //   ),
-                // ),
                 Expanded(child: _buildList()),
                 const SizedBox(height: 60),
               ],
@@ -270,37 +88,139 @@ class _HandymanBookingListScreenState extends State<HandymanBookingListScreen>
     );
   }
 
-  Widget _buildList() {
-    return CustomRefreshIndicator(
-      onRefresh: () {
-        context.read<HandymanBookingsCubit>().refresh();
+  Widget _header(BuildContext context) {
+    return BlocBuilder<BookingsSummaryCubit, BookingsSummaryState>(
+      bloc: _summaryCubit,
+      builder: (context, summaryState) {
+        final BookingsSummary? summary = summaryState.summary;
+        return Column(
+          children: [
+            const SizedBox(height: 12),
+            CustomText(
+              'bookingsTitleLbl'.translate(context: context),
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: context.colorScheme.blackColor,
+            ),
+            const SizedBox(height: 2),
+            if (summary == null)
+              const ShimmerLoadingContainer(
+                child: CustomShimmerContainer(height: 14, width: 90),
+              )
+            else
+              CustomText(
+                '${summary.countOf(BookingStatusGroup.all)} ${'bookingsTitleLbl'.translate(context: context)}',
+                fontSize: 14,
+                color: context.colorScheme.lightGreyColor,
+              ),
+            const SizedBox(height: 12),
+            _profileHeader(context),
+            BookingStatusTabs(
+              selected: _query.statusGroup,
+              summary: summary,
+              onSelected: (group) {
+                if (group == _query.statusGroup) return;
+                setState(() => _query = _query.copyWith(statusGroup: group));
+                context.read<HandymanBookingsCubit>().fetchBookings(
+                  query: _query,
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            BookingDateBar(query: _query, onChanged: _apply),
+            const SizedBox(height: 12),
+            BookingSummaryCards(summary: summary),
+            const SizedBox(height: 4),
+          ],
+        );
       },
-      child: BlocBuilder<HandymanBookingsCubit, HandymanBookingsState>(
-        builder: (context, state) {
-          if (state is HandymanBookingsInProgress) {
-            return ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 15),
-              itemCount: 8,
-              itemBuilder: (_, __) => const Padding(
-                padding: EdgeInsets.symmetric(vertical: 5.0),
-                child: ShimmerLoadingContainer(
-                  child: CustomShimmerContainer(height: 110),
+    );
+  }
+
+  /// Photo with online dot, name and phone of the signed-in technician.
+  Widget _profileHeader(BuildContext context) {
+    return BlocBuilder<HandymanProfileCubit, HandymanProfileState>(
+      builder: (context, state) {
+        final HandymanProfileModel? profile = state is HandymanProfileSuccess
+            ? state.profile
+            : null;
+        if (profile == null) {
+          if (state is! HandymanProfileInProgress &&
+              state is! HandymanProfileInitial) {
+            return const SizedBox.shrink();
+          }
+          return const Padding(
+            padding: EdgeInsets.fromLTRB(15, 0, 15, 12),
+            child: ShimmerLoadingContainer(
+              child: Row(
+                children: [
+                  CustomShimmerContainer(height: 64, width: 64, borderRadius: 32),
+                  SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CustomShimmerContainer(height: 16, width: 140),
+                      SizedBox(height: 8),
+                      CustomShimmerContainer(height: 12, width: 100),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(15, 0, 15, 12),
+          child: Row(
+            children: [
+              BookingAvatar(
+                imageUrl: profile.image,
+                isOnline: profile.isAvailable == 1,
+                size: 64,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CustomText(
+                      profile.username,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      maxLines: 1,
+                    ),
+                    if (profile.phone.isNotEmpty)
+                      CustomText(
+                        '${profile.countryCode} ${profile.phone}'.trim(),
+                        fontSize: 13,
+                        color: context.colorScheme.lightGreyColor,
+                        maxLines: 1,
+                      ),
+                  ],
                 ),
               ),
-            );
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildList() {
+    return CustomRefreshIndicator(
+      onRefresh: _reload,
+      child: BlocBuilder<HandymanBookingsCubit, HandymanBookingsState>(
+        builder: (context, state) {
+          if (state is HandymanBookingsInProgress ||
+              state is HandymanBookingsInitial) {
+            return const BookingListShimmer();
           }
 
           if (state is HandymanBookingsFailure) {
             return Center(
               child: ErrorContainer(
                 errorMessage: state.errorMessage.translate(context: context),
-                onTapRetry: () {
-                  final query = _searchController.text.trim();
-                  context.read<HandymanBookingsCubit>().fetchBookings(
-                    status: _statusValues[_selectedFilterIndex],
-                    search: query.isEmpty ? null : query,
-                  );
-                },
+                onTapRetry: _reload,
               ),
             );
           }
@@ -373,12 +293,17 @@ class _HandymanBookingListScreenState extends State<HandymanBookingListScreen>
                         invoiceNo: b.invoiceNo,
                         assignedHandymen: b.assignedHandymen,
                         services: const [],
+                        delay: b.delay,
                       ),
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        Routes.handymanBookingDetails,
-                        arguments: b.id,
-                      ),
+                      onTap: () async {
+                        await Navigator.pushNamed(
+                          context,
+                          Routes.handymanBookingDetails,
+                          arguments: b.id,
+                        );
+                        // Status changes there move the tab counts and delays.
+                        if (mounted) _reload();
+                      },
                     ),
                   );
                 },

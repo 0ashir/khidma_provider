@@ -1,0 +1,14 @@
+{
+  "loginAsProvider": "مزود خدمة",
+  "loginAsHandyman": "فني",
+  "scheduledBookingsLbl": "الحجوزات المجدولة",
+  "scheduledBookingsHint": "اليوم والأيام السبعة القادمة",
+  "scheduledAvailabilityUnavailable": "التوافر غير متاح حالياً",
+  "noScheduledSlotsLbl": "لا توجد مواعيد متاحة",
+  "distanceUnavailableLbl": "المسافة غير متاحة",
+  "next": "التالي",
+  "calculatingNextTime": "جارٍ الحساب....",
+  "today": "اليوم",
+  "tomorrow": "غداً",
+  "selectLoginTypeToContinue": "تابع كمزود خدمة لإدارة خدماتك أو كفني لتنفيذ المهام المسندة إليك."
+}

@@ -13,6 +13,7 @@ class HiveRepository {
   static const String handymanDetailsKey = 'handymanDetails';
   static const String loggedInUserTypeKey = 'loggedInUserType';
   static const String handymanLoginTypeKey = 'handymanLoginType';
+  static const String _nextScheduledSlotKey = 'nextScheduledSlot';
   static const String isAuthenticatedKey = 'isAuthenticated';
   static const String isUserFirstTimeKey = 'isUserFirstTime';
   static String lastSkippedMaintenanceScheduleWarningKey =
@@ -149,6 +150,29 @@ class HiveRepository {
       );
     } catch (_) {}
     return ProviderDetails();
+  }
+
+  static DateTime? getNextScheduledSlot(String providerId) {
+    if (providerId.isEmpty) return null;
+    final value = Hive.box(
+      userDetailBoxKey,
+    ).get('$_nextScheduledSlotKey:$providerId');
+    final slot = DateTime.tryParse(value?.toString() ?? '');
+    return slot != null && slot.isAfter(DateTime.now()) ? slot : null;
+  }
+
+  static Future<void> storeNextScheduledSlot(
+    String providerId,
+    DateTime? slot,
+  ) async {
+    if (providerId.isEmpty) return;
+    final box = Hive.box(userDetailBoxKey);
+    final key = '$_nextScheduledSlotKey:$providerId';
+    if (slot == null) {
+      await box.delete(key);
+    } else {
+      await box.put(key, slot.toIso8601String());
+    }
   }
 
   ///--------------------------------- placeBox methods

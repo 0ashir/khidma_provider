@@ -8,6 +8,7 @@ class ManageHandymanRepository {
     required int offset,
     int? limit,
     String search = '',
+    bool cachedOnly = false,
   }) async {
     final Map<String, dynamic> parameters = {
       ApiParam.limit: limit ?? UiUtils.limit,
@@ -17,11 +18,14 @@ class ManageHandymanRepository {
       parameters[ApiParam.search] = search.trim();
     }
 
-    final Map<String, dynamic> response = await ApiClient.post(
-      url: ApiUrl.getHandymen,
-      parameter: parameters,
-      useAuthToken: true,
-    );
+    final Map<String, dynamic> response = cachedOnly
+        ? ApiClient.cached(url: ApiUrl.getHandymen, parameter: parameters)
+        : await ApiClient.post(
+            url: ApiUrl.getHandymen,
+            parameter: parameters,
+            useAuthToken: true,
+            cache: offset == 0 && search.trim().isEmpty,
+          );
 
     if (response['error'] == true) {
       throw ApiException(response['message'].toString());
@@ -119,7 +123,10 @@ class ManageHandymanRepository {
 
   /// Provider sets a handyman online/offline (overrides the handyman's own
   /// switch). Going online also re-activates a deactivated account.
-  Future<void> setHandymanOnline(String handymanId, {required bool online}) async {
+  Future<void> setHandymanOnline(
+    String handymanId, {
+    required bool online,
+  }) async {
     final Map<String, dynamic> response = await ApiClient.post(
       url: ApiUrl.setHandymanOnline,
       parameter: {ApiParam.handymanId: handymanId, 'is_online': online ? 1 : 0},
