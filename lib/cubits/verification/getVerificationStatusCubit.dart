@@ -21,14 +21,26 @@ class GetVerificationStatusCubit extends Cubit<GetVerificationStatusState> {
 
   final AuthRepository _authRepository = AuthRepository();
 
+  /// Shows the saved status at once (no "Verify" flash), then refreshes it.
+  /// If the refresh fails, the saved status stays.
   Future<void> fetch() async {
+    final VerificationStatusModel? cached =
+        state is GetVerificationStatusSuccess
+        ? (state as GetVerificationStatusSuccess).status
+        : _authRepository.cachedVerificationStatus();
+    emit(
+      cached != null
+          ? GetVerificationStatusSuccess(cached)
+          : GetVerificationStatusInProgress(),
+    );
     try {
-      emit(GetVerificationStatusInProgress());
       final VerificationStatusModel result = await _authRepository
           .getVerificationStatus();
-      emit(GetVerificationStatusSuccess(result));
+      if (!isClosed) emit(GetVerificationStatusSuccess(result));
     } catch (e) {
-      emit(GetVerificationStatusFail(e.toString()));
+      if (!isClosed && cached == null) {
+        emit(GetVerificationStatusFail(e.toString()));
+      }
     }
   }
 }

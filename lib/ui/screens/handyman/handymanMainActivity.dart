@@ -24,14 +24,12 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
 
   List<ScrollController> scrollControllerList = [];
 
-  bool _showOverlay = false;
-
   int? previousSelectedIndex;
 
   @override
   void initState() {
     super.initState();
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       scrollControllerList.add(ScrollController());
     }
     pageController = PageController();
@@ -92,14 +90,13 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
                       ChatUsersScreen(
                         scrollController: scrollControllerList[3],
                       ),
+                      MoreScreen(
+                        role: AppUserRole.handyman,
+                        scrollController: scrollControllerList[4],
+                      ),
                     ],
                   );
                 },
-              ),
-              SettingsOverlay(
-                role: AppUserRole.handyman,
-                isVisible: _showOverlay,
-                onToggle: _toggleOverlay,
               ),
               SafeArea(
                 child: Align(
@@ -121,15 +118,10 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
     );
   }
 
-  void _toggleOverlay() {
-    setState(() => _showOverlay = !_showOverlay);
-  }
-
   void onItemTapped(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       selectedIndexOfBottomNavigationBar.value = index;
-      if (_showOverlay) _showOverlay = false;
     });
     pageController.jumpToPage(selectedIndexOfBottomNavigationBar.value);
   }
@@ -163,20 +155,24 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
     int selectedIndex,
     int index,
     void Function() onPressed,
-    String? imgName, {
+    NavGlyph glyph, {
     int? unreadNotificationCount,
+    String? label,
   }) {
     return InkWell(
       onTap: () => onPressed(),
       child: Padding(
-        padding: EdgeInsets.only(bottom: selectedIndex == index ? 2 : 0),
+        padding: EdgeInsets.zero,
         child: Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            Align(
-              child: CustomSvgPicture(
-                svgImage: imgName!,
+            _navItem(
+              context,
+              selected: selectedIndex == index,
+              label: label,
+              icon: NavIcon(
+                glyph,
                 color: selectedIndex != index
                     ? context.colorScheme.lightGreyColor
                     : context.colorScheme.accentColor,
@@ -215,7 +211,8 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
             () {
               bottomState(0);
             },
-            AppAssets.home,
+            NavGlyph.home,
+            label: FinanceText.t('navHome'),
           ),
           bottomBarTextButton(
             context,
@@ -224,23 +221,10 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
             () {
               bottomState(1);
             },
-            AppAssets.booking,
+            NavGlyph.bookings,
+            label: FinanceText.t('navBookings'),
           ),
 
-          FloatingActionButton.small(
-            heroTag: 'handyman_settings_fab',
-            onPressed: _toggleOverlay,
-            backgroundColor: context.colorScheme.accentColor,
-            elevation: 0,
-            shape: const CircleBorder(),
-            child: Icon(
-              _showOverlay
-                  ? Icons.keyboard_arrow_down
-                  : Icons.keyboard_arrow_up,
-              size: 30,
-              color: AppColors.whiteColors,
-            ),
-          ),
 
           bottomBarTextButton(
             context,
@@ -249,7 +233,8 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
             () {
               bottomState(2);
             },
-            AppAssets.ttlEarning,
+            NavGlyph.services,
+            label: FinanceText.t('navEarnings'),
           ),
           BlocBuilder<EnquiryChatUserCubit, ChatUsersState>(
             builder: (_, enquiryChatsState) {
@@ -269,13 +254,67 @@ class _HandymanMainActivityState extends State<HandymanMainActivity>
                     () {
                       bottomState(3);
                     },
-                    AppAssets.chat,
+                    NavGlyph.chats,
                     unreadNotificationCount: enquiryCount + bookingCount,
+                    label: FinanceText.t('navChats'),
                   );
                 },
               );
             },
           ),
+          _moreButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _moreButton() {
+    final selected = selectedIndexOfBottomNavigationBar.value == 4;
+    return InkWell(
+      onTap: () => bottomState(4),
+      child: _navItem(
+        context,
+        selected: selected,
+        label: FinanceText.t('more'),
+        icon: NavIcon(
+          NavGlyph.more,
+          color: selected
+              ? context.colorScheme.accentColor
+              : context.colorScheme.lightGreyColor,
+        ),
+      ),
+    );
+  }
+
+  /// Icon with its label underneath, coloured when selected.
+  static Widget _navItem(
+    BuildContext context, {
+    required bool selected,
+    required Widget icon,
+    String? label,
+  }) {
+    return SizedBox(
+      width: 60,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(height: 24, child: Center(child: icon)),
+          if (label != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? context.colorScheme.accentColor
+                    : context.colorScheme.lightGreyColor,
+              ),
+            ),
+          ],
         ],
       ),
     );

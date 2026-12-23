@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../app/generalImports.dart';
+import '../../../widgets/bookedServicesCards.dart';
 
 class ServiceDetailsWidget extends StatelessWidget {
   const ServiceDetailsWidget({super.key, required this.bookingsModel});
@@ -8,6 +9,8 @@ class ServiceDetailsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final List<BookedService> booked = bookingsModel.bookedServices;
+    final bool hasUnits = BookedService.hasUnits(booked);
     return Column(
       children: [
         CustomContainer(
@@ -23,67 +26,78 @@ class ServiceDetailsWidget extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _getTitle(title: 'serviceDetailsLbl'),
+                    _getTitle(
+                      title: BookedService.hasPlates(booked)
+                          ? addonText(context, 'vehiclesAndServices')
+                          : 'serviceDetailsLbl',
+                    ),
                     const SizedBox(height: 8),
-                    for (Services service in bookingsModel.services!) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            CustomContainer(
-                              height: 40,
-                              width: 40,
-                              borderRadius: UiUtils.borderRadiusOf5,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  UiUtils.borderRadiusOf5,
-                                ),
-                                child: (service.image ?? '').isNotEmpty
-                                    ? CustomCachedNetworkImage(
-                                        imageUrl: service.image!,
-                                        height: 40,
-                                        width: 40,
-                                        fit: BoxFit.cover,
-                                      )
-                                    : Icon(
-                                        Icons.home_repair_service,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.accentColor,
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _setServiceRowValues(
-                                    title: service.serviceTitle!,
-                                    quantity: service.quantity!,
-                                    price: service.discountPrice != "0"
-                                        ? service.discountPrice!
-                                        : service.price!,
-                                    currencySymbol:
-                                        bookingsModel.currencySymbol,
-                                    decimalPlaces:
-                                        bookingsModel.currencyDecimalPlaces,
+                    if (hasUnits)
+                      BookedServicesCards(
+                        services: booked,
+                        currencySymbol: bookingsModel.currencySymbol,
+                        decimalPlaces: bookingsModel.currencyDecimalPlaces,
+                      )
+                    else
+                      for (Services service in bookingsModel.services!) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CustomContainer(
+                                height: 40,
+                                width: 40,
+                                borderRadius: UiUtils.borderRadiusOf5,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    UiUtils.borderRadiusOf5,
                                   ),
-                                  if (service.categoryLabel.isNotEmpty)
-                                    CustomText(
-                                      service.categoryLabel,
-                                      fontSize: 12,
-                                      maxLines: 1,
-                                      color: context.colorScheme.accentColor,
-                                    ),
-                                ],
+                                  child: (service.image ?? '').isNotEmpty
+                                      ? CustomCachedNetworkImage(
+                                          imageUrl: service.image!,
+                                          height: 40,
+                                          width: 40,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : Icon(
+                                          Icons.home_repair_service,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.accentColor,
+                                        ),
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _setServiceRowValues(
+                                      title: service.serviceTitle!,
+                                      quantity: service.quantity!,
+                                      price: service.discountPrice != "0"
+                                          ? service.discountPrice!
+                                          : service.price!,
+                                      currencySymbol:
+                                          bookingsModel.currencySymbol,
+                                      decimalPlaces:
+                                          bookingsModel.currencyDecimalPlaces,
+                                    ),
+                                    if (service.categoryLabel.isNotEmpty)
+                                      CustomText(
+                                        service.categoryLabel,
+                                        fontSize: 12,
+                                        maxLines: 1,
+                                        color: context.colorScheme.accentColor,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
                     const SizedBox(height: 5),
                     if (bookingsModel.additionalCharges != null &&
                         bookingsModel.additionalCharges!.isNotEmpty)

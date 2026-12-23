@@ -661,7 +661,7 @@ class ProviderRegistrationState extends State<ProviderRegistration> {
                           'password_confirm': passwordController.text.trim(),
                           'login_type': widget.loginType.value,
                           'email': emailController.text.trim(),
-                          'mobile': mobNoController.text.trim(),
+                          'mobile': Validator.normalizePhone(mobNoController.text),
                           ApiParam.countryId: selectedCountry!.id,
                           ApiParam.regionId: selectedRegion!.id,
                         };

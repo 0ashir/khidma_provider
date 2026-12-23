@@ -1,3 +1,5 @@
+import 'addonModel.dart';
+
 class ServiceModel {
   String? id;
   String? userId;
@@ -51,6 +53,9 @@ class ServiceModel {
   String? seoKeywords;
   String? seoSchemaMarkup;
   String? seoOgImage;
+
+  /// Add-ons that fit this service. Null while the feature is switched off.
+  List<ServiceAddon>? addons;
 
   ServiceModel({
     this.id,
@@ -174,6 +179,9 @@ class ServiceModel {
     seoKeywords = json['seo_keywords']?.toString() ?? '';
     seoSchemaMarkup = json['seo_schema_markup']?.toString() ?? '';
     seoOgImage = json['seo_og_image']?.toString() ?? '';
+    addons = json['addons'] is List
+        ? ServiceAddon.listFrom(json['addons'])
+        : null;
   }
 
   void copyFrom(ServiceModel other) {
@@ -231,6 +239,7 @@ class ServiceModel {
     seoKeywords = other.seoKeywords;
     seoSchemaMarkup = other.seoSchemaMarkup;
     seoOgImage = other.seoOgImage;
+    addons = other.addons;
   }
 
   static const Map<String, String> durationTypeLabelKeys = {

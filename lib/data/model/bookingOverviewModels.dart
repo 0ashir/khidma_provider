@@ -106,13 +106,13 @@ extension BookingStatusGroupX on BookingStatusGroup {
   }
 }
 
-enum BookingDateFilter { yesterday, today, custom }
+enum BookingDateFilter { all, today, yesterday, custom }
 
 /// Filters of the bookings overview. Times go to the backend as UTC.
 class BookingListQuery {
   const BookingListQuery({
     this.statusGroup = BookingStatusGroup.all,
-    this.dateFilter = BookingDateFilter.today,
+    this.dateFilter = BookingDateFilter.all,
     this.customDate,
     this.customEndDate,
     this.handymanId,
@@ -127,13 +127,14 @@ class BookingListQuery {
   final DateTime? customEndDate;
   final String? handymanId;
 
-  /// Local calendar day being shown.
+  /// Local calendar day being shown (today when no date filter is set).
   DateTime get day {
     final DateTime now = DateTime.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
     switch (dateFilter) {
       case BookingDateFilter.yesterday:
         return today.subtract(const Duration(days: 1));
+      case BookingDateFilter.all:
       case BookingDateFilter.today:
         return today;
       case BookingDateFilter.custom:
@@ -159,7 +160,9 @@ class BookingListQuery {
   bool get isRange => endDay != day;
 
   /// `date_from` / `date_to` covering the local day(s), sent as UTC.
+  /// Empty for [BookingDateFilter.all]: the backend then returns every date.
   Map<String, String> get dateParams {
+    if (dateFilter == BookingDateFilter.all) return const {};
     final DateTime from = day;
     final DateTime last = endDay;
     final DateTime to = DateTime(last.year, last.month, last.day + 1);

@@ -57,6 +57,7 @@ class _SettingsOverlayState extends State<SettingsOverlay> {
   ];
 
   static const List<({String name, String icon})> _handymanItems = [
+    (name: 'serviceTab', icon: AppAssets.services),
     (name: 'notifications', icon: AppAssets.notification),
     (name: 'reviewsTitleLbl', icon: AppAssets.reviews),
     (name: 'changePassword', icon: AppAssets.drChangePass),
@@ -651,6 +652,9 @@ class _SettingsOverlayState extends State<SettingsOverlay> {
     } else if (name == 'bookingPaymentManagement') {
       widget.onToggle();
       Navigator.of(context).pushNamed(Routes.bookingPaymentDataScreen);
+    } else if (name == 'serviceTab') {
+      widget.onToggle();
+      Navigator.pushNamed(context, Routes.handymanServicesScreen);
     } else if (name == 'reviewsTitleLbl') {
       widget.onToggle();
       if (widget.role == AppUserRole.handyman) {

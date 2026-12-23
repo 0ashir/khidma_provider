@@ -2160,7 +2160,7 @@ class RegistrationFormState extends State<RegistrationForm> {
             user: UserDetails(
               id: providerData?.user?.id,
               email: emailController.text.trim(),
-              phone: mobileNumberController.text.trim(),
+              phone: Validator.normalizePhone(mobileNumberController.text),
               countryCode: context
                   .read<CountryCodeCubit>()
                   .getSelectedCountryCode(),

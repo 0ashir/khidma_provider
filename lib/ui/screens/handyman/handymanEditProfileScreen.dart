@@ -163,7 +163,7 @@ class _HandymanEditProfileScreenState extends State<HandymanEditProfileScreen> {
     _submitInProgress = true;
     context.read<HandymanProfileCubit>().updateProfile(
       usernameByLang: usernames,
-      phone: _phoneController.text.trim(),
+      phone: Validator.normalizePhone(_phoneController.text),
       countryCode: countryCode,
       email: _emailController.text.trim(),
       address: _addressController.text.trim(),

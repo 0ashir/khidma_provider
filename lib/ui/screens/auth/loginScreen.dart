@@ -60,8 +60,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _onLoginButtonClick() async {
     FocusScope.of(context).unfocus();
     if (_loginFormKey.currentState!.validate()) {
-      final String input = _emailOrPhoneController.text;
-      final bool isPhone = RegExp(r'^[0-9]+$').hasMatch(input);
+      final String rawInput = _emailOrPhoneController.text.trim();
+      final bool isPhone = RegExp(r'^[0-9]+$').hasMatch(rawInput);
+      final String input =
+          isPhone ? Validator.normalizePhone(rawInput) : rawInput;
 
       String? fcmId;
       try {
@@ -435,7 +437,7 @@ class _LoginScreenState extends State<LoginScreen> {
           style: TextStyle(
             color: Theme.of(context).colorScheme.accentColor,
             fontWeight: FontWeight.w400,
-            fontFamily: 'PlusJakartaSans',
+            fontFamily: 'Outfit',
             fontStyle: FontStyle.normal,
             fontSize: 16.0,
           ),
@@ -446,7 +448,7 @@ class _LoginScreenState extends State<LoginScreen> {
             style: TextStyle(
               color: Theme.of(context).colorScheme.accentColor,
               fontWeight: FontWeight.w700,
-              fontFamily: 'PlusJakartaSans',
+              fontFamily: 'Outfit',
               fontStyle: FontStyle.normal,
               fontSize: 16.0,
             ),

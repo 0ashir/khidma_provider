@@ -537,12 +537,24 @@ class AuthRepository {
     }
   }
 
+  /// Last verification status saved on this device, or null.
+  VerificationStatusModel? cachedVerificationStatus() {
+    try {
+      final response = ApiCache.read(ApiUrl.getVerificationStatus, {});
+      final data = response?['data'];
+      return data is Map ? VerificationStatusModel.fromJson(Map<String, dynamic>.from(data)) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<VerificationStatusModel> getVerificationStatus() async {
     try {
       final Map<String, dynamic> response = await ApiClient.post(
         url: ApiUrl.getVerificationStatus,
         parameter: {},
         useAuthToken: true,
+        cache: true,
       );
 
       final data = response['data'] as Map<String, dynamic>? ?? {};

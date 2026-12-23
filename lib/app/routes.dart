@@ -41,6 +41,7 @@ class Routes {
   static const String providerRegistration = '/providerRegistration';
   static const String successScreen = '/successScreen';
   static const String settlementHistoryScreen = '/settlementHistoryScreen';
+  static const String financialHub = '/financialHub';
   static const String subscriptionScreen = '/subscriptionScreen';
   static const String paypalPaymentScreen = "/paypalPaymentScreen";
   static const String subscriptionPaymentConfirmationScreen =
@@ -61,6 +62,7 @@ class Routes {
 
   static const String reviewsScreen = '/reviewsScreen';
   static const String handymanReviewsScreen = '/handymanReviewsScreen';
+  static const String handymanServicesScreen = '/handymanServicesScreen';
 
   static const String locationSearchScreen = '/locationSearchScreen';
 
@@ -173,6 +175,8 @@ class Routes {
 
       case handymanReviewsScreen:
         return HandymanReviewsScreen.route(routeSettings);
+      case handymanServicesScreen:
+        return HandymanServicesScreen.route(routeSettings);
       case createNewPassword:
         return CreateNewPassword.route(routeSettings);
 
@@ -183,6 +187,8 @@ class Routes {
         return ProviderRegistration.route(routeSettings);
       case settlementHistoryScreen:
         return SettlementHistoryScreen.route(routeSettings);
+      case financialHub:
+        return FinancialHubScreen.route(routeSettings);
 
       case successScreen:
         return SuccessScreen.route(routeSettings);

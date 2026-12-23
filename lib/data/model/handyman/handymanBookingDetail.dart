@@ -1,3 +1,4 @@
+import '../addonModel.dart';
 import 'handymanBookingListItem.dart';
 import 'handymanBookingServiceItem.dart';
 import '../booking/assignedHandymanModel.dart';
@@ -19,6 +20,10 @@ class HandymanBookingDetail extends HandymanBookingListItem {
   final List<dynamic> additionalCharges;
   final String paymentStatus;
   final List<HandymanBookingServiceItem> services;
+
+  List<BookedService> get bookedServices => [
+    for (final HandymanBookingServiceItem s in services) s.asBooked,
+  ];
   final String visitingCharges;
   final String taxType;
   final String totalAdditionalCharge;

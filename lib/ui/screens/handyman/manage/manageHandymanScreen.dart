@@ -166,7 +166,7 @@ class _ManageHandymanScreenState extends State<ManageHandymanScreen> {
     final model = CreateHandymanModel(
       handymanId: _isEditing ? widget.handyman!.id : null,
       usernameByLang: usernames,
-      phone: _phoneController.text.trim(),
+      phone: Validator.normalizePhone(_phoneController.text),
       countryCode: _countryCode,
       password: _isEditing ? null : _passwordController.text,
       email: _emailController.text.trim(),

@@ -193,6 +193,35 @@ class FetchServicesCubit extends Cubit<FetchServicesState> {
     return false;
   }
 
+  /// Loads the add-ons of the listed services again, keeping the list itself.
+  Future<void> refreshAddons() async {
+    try {
+      final FetchServicesState before = state;
+      if (before is! FetchServicesSuccess) return;
+      final Map<String?, List<ServiceAddon>?> addons = {};
+      for (int offset = 0; offset < before.services.length;) {
+        final List<ServiceModel> page = (await _serviceRepository.fetchService(
+          offset: offset,
+        )).modelList;
+        if (page.isEmpty) break;
+        offset += page.length;
+        for (final ServiceModel service in page) {
+          addons[service.id] = service.addons;
+        }
+      }
+      final FetchServicesState now = state;
+      if (isClosed || now is! FetchServicesSuccess) return;
+      for (final ServiceModel service in now.services) {
+        if (addons.containsKey(service.id)) {
+          service.addons = addons[service.id];
+        }
+      }
+      emit(now.copyWith());
+    } catch (_) {
+      // The next normal load shows them.
+    }
+  }
+
   void addServiceToCubit(ServiceModel model) {
     if (state is FetchServicesSuccess) {
       final List<ServiceModel> services =

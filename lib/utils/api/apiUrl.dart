@@ -134,6 +134,12 @@ class ApiUrl {
   static String suggestBookingTime = '${baseUrl}suggest_booking_time';
   // ON/OFF switch on a service card.
   static String setServiceStatus = '${baseUrl}set_service_status';
+  // Service add-ons.
+  static String setServiceAddon = '${baseUrl}set_service_addon';
+  static String manageAddon = '${baseUrl}manage_addon';
+  static String deleteAddon = '${baseUrl}delete_addon';
+  // Handyman session only.
+  static String getTeamServices = '${baseUrl}get_team_services';
   static String toggleHandymanAvailability =
       '${baseUrl}toggle_handyman_availability';
 

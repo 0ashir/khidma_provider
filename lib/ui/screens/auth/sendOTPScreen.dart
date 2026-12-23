@@ -68,9 +68,10 @@ class _SendOTPScreenState extends State<SendOTPScreen> {
             .read<CountryCodeCubit>()
             .getSelectedCountryCode();
 
-        phoneNumberWithCountryCode =
-            countryCallingCode + _numberFieldController.text;
-        phoneNumberWithoutCountryCode = _numberFieldController.text;
+        final String localNumber =
+            Validator.normalizePhone(_numberFieldController.text);
+        phoneNumberWithCountryCode = countryCallingCode + localNumber;
+        phoneNumberWithoutCountryCode = localNumber;
         countryCode = countryCallingCode;
         email = null;
 

@@ -826,6 +826,7 @@ class ServicesScreenState extends State<ServicesScreen>
                         final ServiceModel service = state.services[index];
 
                         return ServiceContainer(
+                          key: ValueKey(service.id),
                           onTap: () {
                             // Log service tap
                             ClarityService.logAction(

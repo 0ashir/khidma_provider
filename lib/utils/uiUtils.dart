@@ -21,7 +21,24 @@ class UiUtils {
   static bool authenticationError = false;
   static const String chatLimit = "25";
 
-  static String customRequestCounter = '0';
+  /// Open job requests count; saved on the device so the More page shows the
+  /// last known number right away. The user-details box is wiped on logout.
+  static String get customRequestCounter {
+    try {
+      return Hive.box(HiveRepository.userDetailBoxKey)
+              .get('customRequestCounter')
+              ?.toString() ??
+          '0';
+    } catch (_) {
+      return '0';
+    }
+  }
+
+  static set customRequestCounter(String value) {
+    try {
+      Hive.box(HiveRepository.userDetailBoxKey).put('customRequestCounter', value);
+    } catch (_) {}
+  }
 
   static int numberOfShimmerContainer = 7;
 

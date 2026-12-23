@@ -7,6 +7,7 @@ import '../../../../app/generalImports.dart';
 /// file has the key.
 /// Arabic used when the server language file has no (or an English) value.
 const Map<String, String> _arabicFallback = {
+  'all': 'الكل',
   'yesterday': 'أمس',
   'today': 'اليوم',
   'customDate': 'تاريخ مخصص',
@@ -301,7 +302,7 @@ class BookingStatusTabs extends StatelessWidget {
   }
 }
 
-/// Yesterday | Today | Custom date.
+/// All | Today | Yesterday | Custom.
 class BookingDateBar extends StatelessWidget {
   const BookingDateBar({
     super.key,
@@ -349,7 +350,7 @@ class BookingDateBar extends StatelessWidget {
     );
     final String customLabel;
     if (query.dateFilter != BookingDateFilter.custom) {
-      customLabel = bookingsText(context, 'customDate', 'Custom date');
+      customLabel = bookingsText(context, 'customBookingTag', 'Custom');
     } else if (!query.isRange) {
       customLabel = fmtYear.format(query.day);
     } else if (query.day.year == query.endDay.year &&
@@ -376,15 +377,17 @@ class BookingDateBar extends StatelessWidget {
           children: [
             _segment(
               context,
-              label: bookingsText(context, 'yesterday', 'Yesterday'),
-              selected: query.dateFilter == BookingDateFilter.yesterday,
+              label: bookingsText(context, 'all', 'All'),
+              flex: 2,
+              selected: query.dateFilter == BookingDateFilter.all,
               onTap: () => onChanged(
-                query.copyWith(dateFilter: BookingDateFilter.yesterday),
+                query.copyWith(dateFilter: BookingDateFilter.all),
               ),
             ),
             _segment(
               context,
               label: bookingsText(context, 'today', 'Today'),
+              flex: 3,
               selected: query.dateFilter == BookingDateFilter.today,
               onTap: () => onChanged(
                 query.copyWith(dateFilter: BookingDateFilter.today),
@@ -392,9 +395,18 @@ class BookingDateBar extends StatelessWidget {
             ),
             _segment(
               context,
+              label: bookingsText(context, 'yesterday', 'Yesterday'),
+              flex: 4,
+              selected: query.dateFilter == BookingDateFilter.yesterday,
+              onTap: () => onChanged(
+                query.copyWith(dateFilter: BookingDateFilter.yesterday),
+              ),
+            ),
+            _segment(
+              context,
               label: customLabel,
               icon: Icons.calendar_month_outlined,
-              flex: query.dateFilter == BookingDateFilter.custom ? 2 : 1,
+              flex: query.dateFilter == BookingDateFilter.custom ? 6 : 4,
               selected: query.dateFilter == BookingDateFilter.custom,
               onTap: () => _pickDate(context),
             ),
@@ -409,8 +421,8 @@ class BookingDateBar extends StatelessWidget {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    required int flex,
     IconData? icon,
-    int flex = 1,
   }) {
     final Color fg = selected
         ? AppColors.whiteColors
@@ -432,12 +444,16 @@ class BookingDateBar extends StatelessWidget {
                 const SizedBox(width: 4),
               ],
               Flexible(
-                child: CustomText(
-                  label,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                  maxLines: 1,
+                // Long labels (date ranges) shrink instead of being cut.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: CustomText(
+                    label,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                    maxLines: 1,
+                  ),
                 ),
               ),
             ],

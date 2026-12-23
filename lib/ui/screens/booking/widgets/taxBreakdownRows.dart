@@ -11,11 +11,15 @@ class TaxBreakdownRows extends StatelessWidget {
     this.visitingCharges,
     this.currencySymbol,
     this.decimalPlaces,
+    this.addonsTotal = 0,
   });
 
   final TaxBreakdown breakdown;
   final List<BookingFee>? fees;
   final String? visitingCharges;
+
+  /// Part of the services charge that is add-ons, shown on its own row.
+  final double addonsTotal;
 
   /// Booking's own currency; null → system currency.
   final String? currencySymbol;
@@ -90,6 +94,10 @@ class TaxBreakdownRows extends StatelessWidget {
     final shown = <String>{};
 
     String titleOf(String key, TaxGroup group) {
+      // Services and add-ons have their own totals above this row.
+      if (key == 'services' && addonsTotal > 0) {
+        return addonText(context, 'addonSubTotal');
+      }
       if (group.title.isNotEmpty) return group.title;
       if (key == 'visiting_charges') {
         return 'visitingCharge'.translate(context: context);
@@ -110,6 +118,23 @@ class TaxBreakdownRows extends StatelessWidget {
       );
     }
 
+    final TaxGroup? services = groups['services'];
+    if (services != null && addonsTotal > 0) {
+      addRow(
+        _plainRow(
+          context,
+          addonText(context, 'servicesTotal'),
+          _money(context, services.totalWithTax - addonsTotal),
+        ),
+      );
+      addRow(
+        _plainRow(
+          context,
+          addonText(context, 'addonsTotal'),
+          _money(context, addonsTotal),
+        ),
+      );
+    }
     addGroup('services');
     if (groups.containsKey('visiting_charges')) {
       addGroup('visiting_charges');

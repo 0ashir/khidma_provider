@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'generalImports.dart';
 
@@ -8,7 +9,7 @@ final commonThemeData = ThemeData(useMaterial3: true, fontFamily: 'Outfit');
 
 final Map<AppTheme, ThemeData> appThemeData = {
   AppTheme.light: commonThemeData.copyWith(
-    textTheme: commonThemeData.textTheme.apply(
+    textTheme: GoogleFonts.outfitTextTheme(commonThemeData.textTheme).apply(
       bodyColor: AppColors.lightSubHeadingColor1,
       displayColor: AppColors.lightSubHeadingColor1,
     ),
@@ -48,7 +49,7 @@ final Map<AppTheme, ThemeData> appThemeData = {
     ),
   ),
   AppTheme.dark: commonThemeData.copyWith(
-    textTheme: commonThemeData.textTheme.apply(
+    textTheme: GoogleFonts.outfitTextTheme(commonThemeData.textTheme).apply(
       bodyColor: AppColors.darkSubHeadingColor1,
       displayColor: AppColors.darkSubHeadingColor1,
     ),

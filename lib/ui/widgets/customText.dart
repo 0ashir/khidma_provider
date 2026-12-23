@@ -1,4 +1,7 @@
+import 'package:google_fonts/google_fonts.dart';
+
 import '../../app/generalImports.dart';
+import '../../utils/responsive_size.dart';
 
 class CustomText extends StatelessWidget {
   const CustomText(
@@ -31,11 +34,12 @@ class CustomText extends StatelessWidget {
   final double? letterSpacing;
 
   TextStyle textStyle(BuildContext context) {
-    return TextStyle(
+    // Same text style as the customer app: Outfit loaded per weight, sizes scaled to the phone.
+    return GoogleFonts.outfit(
       color: color ?? context.colorScheme.blackColor,
       fontWeight: fontWeight ?? FontWeight.w400,
       fontStyle: fontStyle,
-      fontSize: fontSize,
+      fontSize: fontSize?.rf(context),
       decoration: showLineThrough ?? false
           ? TextDecoration.lineThrough
           : showUnderline ?? false

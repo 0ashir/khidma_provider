@@ -2,7 +2,12 @@ import 'package:edemand_partner/app/generalImports.dart';
 import 'package:flutter/material.dart';
 
 class CustomJobRequestSection extends StatelessWidget {
-  const CustomJobRequestSection({super.key, required this.jobRequests});
+  const CustomJobRequestSection({
+    super.key,
+    required this.jobRequests,
+    this.margin = const EdgeInsets.symmetric(horizontal: 15),
+  });
+  final EdgeInsetsGeometry margin;
   final String jobRequests;
 
   @override
@@ -12,7 +17,7 @@ class CustomJobRequestSection extends StatelessWidget {
         Navigator.pushNamed(context, Routes.jobRequestScreen);
       },
       child: CustomContainer(
-        margin: const EdgeInsets.symmetric(horizontal: 15),
+        margin: margin,
         padding: const EdgeInsets.all(10),
         color: context.colorScheme.secondaryColor,
         borderRadius: UiUtils.borderRadiusOf10,

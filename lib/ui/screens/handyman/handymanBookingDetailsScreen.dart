@@ -10,6 +10,7 @@ import '../../../utils/checkURLType.dart';
 import '../booking/widgets/expandableChargeRow.dart';
 import '../booking/widgets/notesWidget.dart';
 import '../../widgets/carPlateWidget.dart';
+import '../../widgets/bookedServicesCards.dart';
 import '../booking/widgets/taxBreakdownRows.dart';
 
 class HandymanBookingDetailsScreen extends StatefulWidget {
@@ -490,7 +491,9 @@ class _HandymanBookingDetailsScreenState
             'workCompletedProof',
             detail.workCompletedProof,
           ),
-          CarPlateWidget(plateNumber: detail.carPlateNumber),
+          // Newer bookings show each plate with its service instead.
+          if (!BookedService.hasPlates(detail.bookedServices))
+            CarPlateWidget(plateNumber: detail.carPlateNumber),
           NotesWidget(remarks: detail.remarks),
           _buildPriceSectionWidget(detail),
           if (detail.isPaymentPending) ...[
@@ -984,6 +987,7 @@ class _HandymanBookingDetailsScreenState
   }
 
   Widget _buildServiceDetailsWidget(HandymanBookingDetail detail) {
+    final List<BookedService> booked = detail.bookedServices;
     return CustomContainer(
       width: double.infinity,
       padding: const EdgeInsets.all(15),
@@ -992,86 +996,95 @@ class _HandymanBookingDetailsScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CustomText(
-            'serviceDetailsLbl'.translate(context: context),
+            BookedService.hasPlates(booked)
+                ? addonText(context, 'vehiclesAndServices')
+                : 'serviceDetailsLbl'.translate(context: context),
             fontWeight: FontWeight.bold,
             fontSize: 14,
             color: context.colorScheme.blackColor,
           ),
           const SizedBox(height: 10),
-          ...detail.services.map((service) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CustomContainer(
-                    height: 44,
-                    width: 44,
-                    borderRadius: UiUtils.borderRadiusOf5,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        UiUtils.borderRadiusOf5,
+          if (BookedService.hasUnits(booked))
+            BookedServicesCards(
+              services: booked,
+              currencySymbol: detail.currency,
+              decimalPlaces: detail.currencyDecimalPlaces,
+            )
+          else
+            ...detail.services.map((service) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CustomContainer(
+                      height: 44,
+                      width: 44,
+                      borderRadius: UiUtils.borderRadiusOf5,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          UiUtils.borderRadiusOf5,
+                        ),
+                        child: service.image.isNotEmpty
+                            ? CustomCachedNetworkImage(
+                                imageUrl: service.image,
+                                height: 44,
+                                width: 44,
+                                fit: BoxFit.cover,
+                              )
+                            : Icon(
+                                Icons.home_repair_service,
+                                color: context.colorScheme.accentColor,
+                              ),
                       ),
-                      child: service.image.isNotEmpty
-                          ? CustomCachedNetworkImage(
-                              imageUrl: service.image,
-                              height: 44,
-                              width: 44,
-                              fit: BoxFit.cover,
-                            )
-                          : Icon(
-                              Icons.home_repair_service,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CustomText(
+                            service.title,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: context.colorScheme.blackColor,
+                            maxLines: 2,
+                          ),
+                          if (service.categoryLabel.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            CustomText(
+                              service.categoryLabel,
+                              fontSize: 12,
+                              maxLines: 1,
                               color: context.colorScheme.accentColor,
                             ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CustomText(
-                          service.title,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: context.colorScheme.blackColor,
-                          maxLines: 2,
-                        ),
-                        if (service.categoryLabel.isNotEmpty) ...[
+                          ],
                           const SizedBox(height: 2),
                           CustomText(
-                            service.categoryLabel,
+                            '${"qtyLbl".translate(context: context)} ${service.quantity}',
                             fontSize: 12,
-                            maxLines: 1,
-                            color: context.colorScheme.accentColor,
+                            color: context.colorScheme.lightGreyColor,
                           ),
                         ],
-                        const SizedBox(height: 2),
-                        CustomText(
-                          '${"qtyLbl".translate(context: context)} ${service.quantity}',
-                          fontSize: 12,
-                          color: context.colorScheme.lightGreyColor,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  CustomText(
-                    service.price
-                        .replaceAll(',', '')
-                        .priceFormat(
-                          context,
-                          currencySymbol: detail.currency,
-                          decimalPlaces: detail.currencyDecimalPlaces,
-                        ),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: context.colorScheme.blackColor,
-                  ),
-                ],
-              ),
-            );
-          }),
+                    const SizedBox(width: 8),
+                    CustomText(
+                      service.price
+                          .replaceAll(',', '')
+                          .priceFormat(
+                            context,
+                            currencySymbol: detail.currency,
+                            decimalPlaces: detail.currencyDecimalPlaces,
+                          ),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: context.colorScheme.blackColor,
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -1364,6 +1377,9 @@ class _HandymanBookingDetailsScreenState
                         visitingCharges: detail.visitingCharges,
                         currencySymbol: detail.currency,
                         decimalPlaces: detail.currencyDecimalPlaces,
+                        addonsTotal: BookedService.addonsTotal(
+                          detail.bookedServices,
+                        ),
                       )
                     else ...[
                       _setServiceRowValues(
@@ -1765,7 +1781,11 @@ class _HandymanBookingDetailsScreenState
       case "cod":
         return (paymentType: "cod", paymentImage: AppAssets.cod);
       case "stripe":
-        return (paymentType: "paymentOnline", paymentImage: AppAssets.icOnlinePayment);
+      case "afs":
+        return (
+          paymentType: "paymentOnline",
+          paymentImage: AppAssets.icOnlinePayment,
+        );
       case "razorpay":
         return (paymentType: "razorpay", paymentImage: AppAssets.icRazorpay);
       case "paystack":
@@ -1782,7 +1802,13 @@ class _HandymanBookingDetailsScreenState
       case "cashfree":
         return (paymentType: "cashfree", paymentImage: AppAssets.icCashfree);
       default:
-        return (paymentType: "cod", paymentImage: AppAssets.cod);
+        // A method this version does not know is still an online payment, never cash.
+        return paymentMethod.isEmpty
+            ? (paymentType: "cod", paymentImage: AppAssets.cod)
+            : (
+                paymentType: "paymentOnline",
+                paymentImage: AppAssets.icOnlinePayment,
+              );
     }
   }
 

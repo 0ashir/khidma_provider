@@ -1,3 +1,4 @@
+import 'addonModel.dart';
 import 'bookingOverviewModels.dart';
 import 'booking/assignedHandymanModel.dart';
 import 'taxBreakdownModel.dart';
@@ -238,6 +239,10 @@ class BookingsModel {
   String? companyName;
   String? visitingCharges;
   List<Services>? services;
+
+  List<BookedService> get bookedServices => [
+    for (final Services s in services ?? const <Services>[]) s.asBooked,
+  ];
   List<dynamic>? workStartedProof;
   List<dynamic>? workCompletedProof;
   List<dynamic>? additionalCharges;
@@ -472,6 +477,7 @@ class Services {
   String? id;
   String? orderId;
   String? serviceId;
+
   /// "Category › Subcategory" in the app language.
   String categoryLabel = '';
   String? serviceTitle;
@@ -495,6 +501,25 @@ class Services {
   String? rating;
   String? comment;
   String? advanceBookingDays;
+
+  /// One per car, with its plate and booked add-ons.
+  List<BookedUnit> units = const [];
+
+  BookedService get asBooked {
+    final int qty = int.tryParse(quantity ?? '') ?? 1;
+    return BookedService(
+      title: serviceTitle ?? '',
+      categoryLabel: categoryLabel,
+      image: image ?? '',
+      unitPrice: BookedService.unitPriceOf(
+        subTotal,
+        qty,
+        (discountPrice ?? '0') != '0' ? discountPrice : price,
+      ),
+      quantity: qty,
+      units: units,
+    );
+  }
 
   Services({
     this.id,
@@ -524,6 +549,7 @@ class Services {
   });
 
   Services.fromJson(Map<String, dynamic> json) {
+    units = BookedUnit.listFrom(json['units']);
     categoryLabel = bookingCategoryLabel(json);
     id = json['id']?.toString() ?? '';
     orderId = json['order_id']?.toString() ?? '';

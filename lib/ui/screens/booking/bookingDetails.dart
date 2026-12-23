@@ -1208,7 +1208,9 @@ class BookingDetailsState extends State<BookingDetails> {
               proofData: model.workCompletedProof!,
             ),
           ),
-          CarPlateWidget(plateNumber: model.carPlateNumber ?? ''),
+          // Newer bookings show each plate with its service instead.
+          if (!BookedService.hasPlates(model.bookedServices))
+            CarPlateWidget(plateNumber: model.carPlateNumber ?? ''),
           NotesWidget(remarks: model.remarks ?? ''),
           ServiceDetailsWidget(bookingsModel: model),
           PriceSectionWidget(

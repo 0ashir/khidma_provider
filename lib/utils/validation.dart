@@ -1,7 +1,14 @@
 import 'package:edemand_partner/app/generalImports.dart';
 
 class Validator {
+  /// Strips spaces and the local trunk prefix "0" (e.g. UAE "0582..." ->
+  /// "582..."), so numbers typed with or without the leading 0 are the same.
+  static String normalizePhone(String number) {
+    return number.trim().replaceAll(' ', '').replaceFirst(RegExp(r'^0+'), '');
+  }
+
   static String? validateNumber(BuildContext context, String number) {
+    number = normalizePhone(number);
     if (number.isEmpty) {
       return 'fieldMustNotBeEmpty'.translate(context: context);
     } else if (number.length < UiUtils.minimumMobileNumberDigit ||

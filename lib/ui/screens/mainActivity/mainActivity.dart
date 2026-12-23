@@ -29,8 +29,6 @@ class MainActivityState extends State<MainActivity>
 
   List<ScrollController> scrollControllerList = [];
 
-  bool _showOverlay = false;
-
   int? previousSelectedIndex;
 
   @override
@@ -38,7 +36,7 @@ class MainActivityState extends State<MainActivity>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       scrollControllerList.add(ScrollController());
     }
 
@@ -108,10 +106,6 @@ class MainActivityState extends State<MainActivity>
     unreadCustomerSupportChatCounter.dispose();
     _chatUserNotificationStreamSubscription?.cancel();
     super.dispose();
-  }
-
-  void _toggleOverlay() {
-    setState(() => _showOverlay = !_showOverlay);
   }
 
   @override
@@ -190,30 +184,20 @@ class MainActivityState extends State<MainActivity>
                                   ChatUsersScreen(
                                     scrollController: scrollControllerList[3],
                                   ),
+                                  MoreScreen(
+                                    role: AppUserRole.provider,
+                                    scrollController: scrollControllerList[4],
+                                    supportUnreadCount: unreadCustomerSupportChatCounter,
+                                    onSupportChatRead: () =>
+                                        unreadCustomerSupportChatCounter.value = 0,
+                                  ),
                                 ],
                               );
                             },
                       ),
-                      SettingsOverlay(
-                        role: AppUserRole.provider,
-                        isVisible: _showOverlay,
-                        onToggle: _toggleOverlay,
-                        supportUnreadCount: unreadCustomerSupportChatCounter,
-                        onSupportChatRead: () =>
-                            unreadCustomerSupportChatCounter.value = 0,
-                      ),
-                      SafeArea(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: 10,
-                              left: 15,
-                              right: 15,
-                            ),
-                            child: bottomBar(),
-                          ),
-                        ),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: bottomBar(),
                       ),
                     ],
                   ),
@@ -236,9 +220,6 @@ class MainActivityState extends State<MainActivity>
     setState(() {
       selectedIndexOfBottomNavigationBar.value = index;
     });
-    if (_showOverlay) {
-      _toggleOverlay();
-    }
 
     pageController.jumpToPage(selectedIndexOfBottomNavigationBar.value);
   }
@@ -273,29 +254,35 @@ class MainActivityState extends State<MainActivity>
     int selectedIndex,
     int index,
     void Function() onPressed,
-    String? imgName, {
+    NavGlyph glyph, {
     int? unreadNotificationCount,
+    String? label,
   }) {
+    final selected = selectedIndex == index;
     return InkWell(
       onTap: () => onPressed(),
+      customBorder: const CircleBorder(),
       child: Padding(
-        padding: EdgeInsets.only(bottom: selectedIndex == index ? 2 : 0),
+        padding: EdgeInsets.zero,
         child: Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            Align(
-              child: CustomSvgPicture(
-                svgImage: imgName!,
-                color: selectedIndex != index
-                    ? context.colorScheme.lightGreyColor
-                    : context.colorScheme.accentColor,
+            _navItem(
+              context,
+              selected: selected,
+              label: label,
+              icon: NavIcon(
+                glyph,
+                color: selected
+                    ? context.colorScheme.accentColor
+                    : context.colorScheme.lightGreyColor,
               ),
             ),
             if ((unreadNotificationCount ?? 0) > 0)
               PositionedDirectional(
-                top: 8,
-                end: -4,
+                top: 0,
+                end: 6,
                 child: UnreadChatCounterBadgeContainer(
                   count: unreadNotificationCount ?? 0,
                   padding: 4,
@@ -310,10 +297,22 @@ class MainActivityState extends State<MainActivity>
   }
 
   Widget bottomBar() {
-    return CustomContainer(
-      height: kBottomNavigationBarHeight,
-      color: context.colorScheme.secondaryColor,
-      borderRadius: UiUtils.borderRadiusOf10,
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    return Container(
+      width: double.infinity,
+      height: 70 + bottomInset,
+      padding: EdgeInsets.only(bottom: bottomInset),
+      decoration: BoxDecoration(
+        color: context.colorScheme.secondaryColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, -3),
+          ),
+        ],
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -325,7 +324,8 @@ class MainActivityState extends State<MainActivity>
             () {
               bottomState(0);
             },
-            AppAssets.home,
+            NavGlyph.home,
+            label: FinanceText.t('navHome'),
           ),
           bottomBarTextButton(
             context,
@@ -334,23 +334,10 @@ class MainActivityState extends State<MainActivity>
             () {
               bottomState(1);
             },
-            AppAssets.booking,
+            NavGlyph.bookings,
+            label: FinanceText.t('navBookings'),
           ),
 
-          FloatingActionButton.small(
-            heroTag: 'main_drawer_fab',
-            onPressed: _toggleOverlay,
-            backgroundColor: context.colorScheme.accentColor,
-            elevation: 0,
-            shape: const CircleBorder(),
-            child: Icon(
-              _showOverlay
-                  ? Icons.keyboard_arrow_down
-                  : Icons.keyboard_arrow_up,
-              size: 30,
-              color: AppColors.whiteColors,
-            ),
-          ),
 
           bottomBarTextButton(
             context,
@@ -359,7 +346,8 @@ class MainActivityState extends State<MainActivity>
             () {
               bottomState(2);
             },
-            AppAssets.services,
+            NavGlyph.services,
+            label: FinanceText.t('navServices'),
           ),
           BlocBuilder<EnquiryChatUserCubit, ChatUsersState>(
             builder: (_, enquiryChatsState) {
@@ -379,13 +367,67 @@ class MainActivityState extends State<MainActivity>
                     () {
                       bottomState(3);
                     },
-                    AppAssets.chat,
+                    NavGlyph.chats,
                     unreadNotificationCount: enquiryCount + bookingCount,
+                    label: FinanceText.t('navChats'),
                   );
                 },
               );
             },
           ),
+          _moreButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _moreButton() {
+    final selected = selectedIndexOfBottomNavigationBar.value == 4;
+    return InkWell(
+      onTap: () => bottomState(4),
+      child: _navItem(
+        context,
+        selected: selected,
+        label: FinanceText.t('more'),
+        icon: NavIcon(
+          NavGlyph.more,
+          color: selected
+              ? context.colorScheme.accentColor
+              : context.colorScheme.lightGreyColor,
+        ),
+      ),
+    );
+  }
+
+  /// Icon with its label underneath, coloured when selected.
+  static Widget _navItem(
+    BuildContext context, {
+    required bool selected,
+    required Widget icon,
+    String? label,
+  }) {
+    return SizedBox(
+      width: 66,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(height: 26, child: Center(child: icon)),
+          if (label != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected
+                    ? context.colorScheme.accentColor
+                    : context.colorScheme.lightGreyColor,
+              ),
+            ),
+          ],
         ],
       ),
     );

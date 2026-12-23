@@ -329,6 +329,7 @@ class PriceSectionWidget extends StatelessWidget {
       case "cod":
         return (paymentType: "cod", paymentImage: AppAssets.cod);
       case "stripe":
+      case "afs":
         return (paymentType: "paymentOnline", paymentImage: AppAssets.icOnlinePayment);
       case "razorpay":
         return (paymentType: "razorpay", paymentImage: AppAssets.icRazorpay);
@@ -344,7 +345,13 @@ class PriceSectionWidget extends StatelessWidget {
       case "cashfree":
         return (paymentType: "cashfree", paymentImage: AppAssets.icCashfree);
       default:
-        return (paymentType: "cod", paymentImage: AppAssets.cod);
+        // A method this version does not know is still an online payment, never cash.
+        return paymentMethod.isEmpty
+            ? (paymentType: "cod", paymentImage: AppAssets.cod)
+            : (
+                paymentType: "paymentOnline",
+                paymentImage: AppAssets.icOnlinePayment,
+              );
     }
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../home/widgets/providerTeamStatusSection.dart'
     show StatusPillSwitch;
+import 'serviceAddonsSection.dart';
 
 /// "Active / Inactive" line of a service card with the provider's ON/OFF
 /// switch. OFF hides the service from customers (server side).
@@ -141,11 +142,15 @@ class ServiceContainer extends StatelessWidget {
   final VoidCallback? onTap;
   final bool listingUI;
 
+  /// Handyman: shows the service without the provider's switches.
+  final bool readOnly;
+
   const ServiceContainer({
     Key? key,
     required this.service,
     this.onTap,
     required this.listingUI,
+    this.readOnly = false,
   }) : super(key: key);
 
   Widget setImage({required String imageURL}) {
@@ -369,12 +374,14 @@ class ServiceContainer extends StatelessWidget {
                     : const SizedBox.shrink(),
               ],
             ),
-            if (listingUI)
+            if (listingUI && !readOnly)
               _ServiceStatusRow(
                 service: service,
                 initial: status,
                 onChanged: refresh,
               ),
+            if (listingUI && service.addons != null)
+              ServiceAddonsSection(service: service, readOnly: readOnly),
           ],
         ),
       ),
