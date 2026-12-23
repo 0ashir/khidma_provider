@@ -96,7 +96,7 @@ class _MoreScreenState extends State<MoreScreen> {
       ),
       body: ListView(
         controller: widget.scrollController,
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
         children: [
           _isProvider ? _providerHeader() : _handymanHeader(),
           if (_isProvider) ...[
@@ -118,11 +118,11 @@ class _MoreScreenState extends State<MoreScreen> {
     );
   }
 
-  static const Widget _gap = SizedBox(height: 10);
+  static const Widget _gap = SizedBox(height: 16);
 
   /// White rounded card shell, same as the customer app's profile screen.
   Widget _sectionCard({required Widget child, EdgeInsetsGeometry? padding}) => Container(
-        padding: padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: padding ?? const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: context.colorScheme.secondaryColor,
           borderRadius: BorderRadius.circular(12),
@@ -137,12 +137,12 @@ class _MoreScreenState extends State<MoreScreen> {
           children: [
             Text(FinanceText.t(titleKey),
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: context.colorScheme.blackColor)),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Container(height: 1, color: context.colorScheme.lightGreyColor.withValues(alpha: 0.2)),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             for (int i = 0; i < items.length; i++)
               Padding(
-                padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 4),
+                padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 12),
                 child: _row(items[i]),
               ),
           ],
@@ -187,9 +187,9 @@ class _MoreScreenState extends State<MoreScreen> {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(7),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(color: bubble, shape: BoxShape.circle),
-            child: Icon(item.icon, size: 19, color: iconColor),
+            child: Icon(item.icon, size: 20, color: iconColor),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -229,16 +229,16 @@ class _MoreScreenState extends State<MoreScreen> {
           borderRadius: BorderRadius.circular(12),
           onTap: () => Navigator.of(context).pushNamed(Routes.financialHub),
           child: SizedBox(
-            height: 50,
+            height: 56,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  const Icon(Icons.account_balance_wallet_outlined, color: Colors.white, size: 21),
-                  const SizedBox(width: 14),
+                  const Icon(Icons.account_balance_wallet_outlined, color: Colors.white, size: 22),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(FinanceText.t('financial'),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
                   ),
                   const Icon(Icons.chevron_right_rounded, color: Colors.white),
                 ],
@@ -297,14 +297,14 @@ class _MoreScreenState extends State<MoreScreen> {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             child: Row(
               children: [
                 SizedBox(
-                  width: 46,
-                  height: 46,
+                  width: 48,
+                  height: 48,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(24),
                     child: imageUrl.isNotEmpty
                         ? CustomCachedNetworkImage(imageUrl: imageUrl)
                         : Container(
@@ -330,7 +330,8 @@ class _MoreScreenState extends State<MoreScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w800, color: context.colorScheme.blackColor)),
+                              fontSize: 16, fontWeight: FontWeight.w500, color: context.colorScheme.blackColor)),
+                      const SizedBox(height: 4),
                       Text(subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
