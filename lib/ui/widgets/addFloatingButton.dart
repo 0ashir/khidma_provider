@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/generalImports.dart';
+import '../screens/quickService/quickServiceData.dart';
 
 class AddFloatingButton extends StatelessWidget {
   const AddFloatingButton({
@@ -17,6 +18,7 @@ class AddFloatingButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
+        if (qsBlocksServices(context)) return;
         final String? isApproved = context
             .read<ProviderDetailsCubit>()
             .providerDetails

@@ -2,6 +2,7 @@ import 'package:edemand_partner/ui/widgets/scheduledMaintainanceContainer.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../app/generalImports.dart';
+import '../quickService/quickServiceSettingsScreen.dart';
 import 'widgets/providerTeamStatusSection.dart';
 import 'widgets/subscriptionCardWidget.dart';
 
@@ -22,6 +23,8 @@ class HomeScreen extends StatefulWidget {
 class HomeScreenState extends State<HomeScreen>
     with AutomaticKeepAliveClientMixin, TickerProviderStateMixin {
   int gridItems = 4;
+  final GlobalKey<QuickServiceHomeCardState> _quickServiceKey =
+      GlobalKey<QuickServiceHomeCardState>();
   final GlobalKey<ProviderTeamStatusSectionState> _teamStatusKey =
       GlobalKey<ProviderTeamStatusSectionState>();
   late final AnimationController _animationController = AnimationController(
@@ -283,6 +286,7 @@ class HomeScreenState extends State<HomeScreen>
         context.read<FetchCountrySettingsCubit>().fetch();
         context.read<FetchHomeDataCubit>().getHomeData();
         _teamStatusKey.currentState?.refresh();
+        _quickServiceKey.currentState?.refresh();
         context.read<FetchBookingsCubit>().fetchBookings(
           status: 'awaiting',
           fetchBothBookings: '1',
@@ -358,6 +362,8 @@ class HomeScreenState extends State<HomeScreen>
                                   });
                             },
                           ),
+                        // Only for companies the admin added to Quick Service.
+                        QuickServiceHomeCard(key: _quickServiceKey),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 15),
                           child: CustomText(

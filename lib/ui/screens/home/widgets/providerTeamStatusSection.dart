@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../app/generalImports.dart';
 import '../../../../cubits/providerOnlineStatusCubit.dart';
+import '../../quickService/quickServiceData.dart';
+import '../../quickService/quickServiceSettingsScreen.dart';
 
 /// Home dashboard block: the provider's own online/offline switch and a
 /// "Team status" strip with an ON/OFF switch per handyman.
@@ -28,8 +29,11 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
   final SlotManagementRepository _slotRepository = SlotManagementRepository();
   SlotSettings? _cachedSlotSettings;
   final GlobalKey _scheduledTimeKey = GlobalKey();
+  // ignore: unused_field (kept: the next-slot check still runs and is saved for other screens)
   DateTime? _nextScheduledSlot;
+  // ignore: unused_field (kept: the next-slot check still runs and is saved for other screens)
   bool _availabilityLoaded = false;
+  // ignore: unused_field (kept: the next-slot check still runs and is saved for other screens)
   bool _availabilityFailed = false;
   bool _checkingAvailability = false;
   bool _refreshNextAfterCurrent = false;
@@ -159,43 +163,6 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     }
   }
 
-  String _scheduledHint(bool? enabled) {
-    if (_refreshingAfterSave) {
-      return '${_t('next', 'Next')}: ${_t('calculatingNextTime', 'Calculating....')}';
-    }
-    if (enabled == false || !_availabilityLoaded) {
-      return _t('scheduledBookingsHint', 'Today & next 7 days');
-    }
-    if (_availabilityFailed && _nextScheduledSlot == null) {
-      return _t('scheduledAvailabilityUnavailable', 'Availability unavailable');
-    }
-    final next = _nextScheduledSlot;
-    if (next == null) return _t('noScheduledSlotsLbl', 'No available slots');
-    final now = DateTime.now();
-    if (!next.isAfter(now)) {
-      return _t('scheduledBookingsHint', 'Today & next 7 days');
-    }
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(next.year, next.month, next.day);
-    final language = Localizations.localeOf(context).languageCode;
-    String time;
-    String date;
-    try {
-      time = DateFormat.jm(language).format(next);
-      date = day == today
-          ? _t('today', 'Today')
-          : day == DateTime(today.year, today.month, today.day + 1)
-          ? _t('tomorrow', 'Tomorrow')
-          : DateFormat('EEE, d MMM', language).format(next);
-    } catch (_) {
-      time = DateFormat.jm('en').format(next);
-      date = day == today
-          ? _t('today', 'Today')
-          : DateFormat('EEE, d MMM', 'en').format(next);
-    }
-    return '${_t('next', 'Next')}: $date, $time';
-  }
-
   Future<void> _loadOwner() async {
     try {
       final OwnerTechnicianStatus status = await _ownerRepository.fetch();
@@ -274,8 +241,27 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
 
   String _t(String key, String fallback) {
     final String value = key.translate(context: context);
-    return (value.isEmpty || value == key) ? fallback : value;
+    if (value.isNotEmpty && value != key) return value;
+    if (Localizations.localeOf(context).languageCode == 'ar') {
+      return _arFallback[key] ?? fallback;
+    }
+    return fallback;
   }
+
+  /// Arabic for the "Receive Bookings" card until the server language file has it.
+  static const Map<String, String> _arFallback = {
+    'receiveBookingsLbl': 'استقبال الحجوزات',
+    'receiveBookingsHint': 'قبول طلبات الحجز الجديدة',
+    'preparationTimeLbl': 'وقت التحضير',
+    'preparationTimeHint': 'أقل وقت مسبق للحجز',
+    'minuteLbl': 'دقيقة',
+    'minutesLbl': 'دقائق',
+    'hourLbl': 'ساعة',
+    'hoursLbl': 'ساعات',
+    'dayLbl': 'يوم',
+    'daysLbl': 'أيام',
+    'saved': 'تم الحفظ',
+  };
 
   void _setActiveLocally(String id, int active) {
     setState(() {
@@ -341,10 +327,6 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
       _togglingIds.remove(handyman.id);
       if (mounted) setState(() {});
     }
-  }
-
-  void _onSwitch(BookingSwitch which, bool currentlyOn) {
-    _statusCubit.setSwitch(which, !currentlyOn);
   }
 
   Future<void> _editBookingNotice() async {
@@ -690,8 +672,27 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildProviderRow(),
-            const SizedBox(height: 12),
+            // Ladies Cleaning companies (added by the admin) get one "Receive
+            // Bookings" card instead of the Instant/Scheduled switches.
+            ValueListenableBuilder<QuickServiceSummary?>(
+              valueListenable: QuickServiceEvents.summary,
+              builder: (context, qs, _) => !kQsPreviewNormalHome && qs != null && qs.enrolled && qs.quickServiceOnly
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _ReceiveBookingsCard(
+                        summary: qs,
+                        onChanged: () {
+                          if (!_statusCubit.state.isUpdating) _statusCubit.fetch();
+                        },
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        _buildProviderRow(),
+                        const SizedBox(height: 12),
+                      ],
+                    ),
+            ),
             _buildTeam(),
           ],
         ),
@@ -699,32 +700,153 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     );
   }
 
-  /// "Instant Bookings" and "Scheduled Bookings" switches (client design):
-  /// each works on its own; both OFF = no new bookings.
+  /// Client design: one "Receive Bookings" switch (instant + scheduled
+  /// together) and the "Preparation Time" (minimum advance booking) picker.
   Widget _buildProviderRow() {
     return BlocBuilder<ProviderOnlineStatusCubit, ProviderOnlineStatusState>(
       bloc: _statusCubit,
       builder: (context, state) {
+        final ColorScheme cs = context.colorScheme;
+        final Color accent = cs.accentColor;
+        final bool known = state.instant != null || state.scheduled != null;
+        final bool on = state.instant == true || state.scheduled == true;
         return Column(
           children: [
-            _bookingSwitchRow(
-              state,
-              BookingSwitch.instant,
-              Icons.bolt_rounded,
-              _t('instantBookingsLbl', 'Instant Bookings'),
-              _t('instantBookingsHint', 'Based on team availability'),
+            Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.centerStart,
+                  end: AlignmentDirectional.centerEnd,
+                  colors: [accent, Color.lerp(accent, Colors.black, 0.25)!],
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (known)
+                    StatusPillSwitch(
+                      value: on,
+                      width: 60,
+                      height: 30,
+                      onText: _t('onToggleLbl', 'ON'),
+                      offText: _t('offToggleLbl', 'OFF'),
+                      isBusy: state.isUpdating,
+                      onTap: () {
+                        if (!state.isUpdating) _statusCubit.setOnline(!on);
+                      },
+                    )
+                  else
+                    const SizedBox(
+                      width: 60,
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  Container(
+                    width: 1,
+                    height: 30,
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    color: Colors.white.withValues(alpha: 0.35),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _t('receiveBookingsLbl', 'Receive Bookings'),
+                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _t('receiveBookingsHint', 'Accept new booking requests'),
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.home_repair_service_rounded, color: Colors.white, size: 21),
+                  ),
+                ],
+              ),
             ),
-            Divider(
-              height: 20,
-              thickness: 0.8,
-              color: context.colorScheme.lightGreyColor.withAlpha(60),
-            ),
-            _bookingSwitchRow(
-              state,
-              BookingSwitch.scheduled,
-              Icons.calendar_month_rounded,
-              _t('scheduledBookingsLbl', 'Scheduled Bookings'),
-              _scheduledHint(state.scheduled),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+              decoration: BoxDecoration(
+                color: cs.secondaryColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: cs.lightGreyColor.withAlpha(40)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.schedule_rounded, color: accent, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CustomText(
+                          _t('preparationTimeLbl', 'Preparation Time'),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: cs.blackColor,
+                          maxLines: 1,
+                        ),
+                        const SizedBox(height: 2),
+                        CustomText(
+                          _t('preparationTimeHint', 'Minimum advance time for booking'),
+                          fontSize: 12,
+                          color: cs.lightGreyColor,
+                          maxLines: 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    key: _scheduledTimeKey,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _editBookingNotice,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CustomText(
+                            _preparationLabel(),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: cs.blackColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.keyboard_arrow_down_rounded, color: cs.blackColor, size: 20),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         );
@@ -732,99 +854,17 @@ class ProviderTeamStatusSectionState extends State<ProviderTeamStatusSection>
     );
   }
 
-  Widget _bookingSwitchRow(
-    ProviderOnlineStatusState state,
-    BookingSwitch which,
-    IconData icon,
-    String title,
-    String hint,
-  ) {
-    final bool? on = state.valueOf(which);
-    return Row(
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: _green.withAlpha(28),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: _green, size: 24),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CustomText(
-                title,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: context.colorScheme.blackColor,
-                maxLines: 1,
-              ),
-              const SizedBox(height: 2),
-              GestureDetector(
-                key: which == BookingSwitch.scheduled
-                    ? _scheduledTimeKey
-                    : null,
-                behavior: HitTestBehavior.opaque,
-                onTap: which == BookingSwitch.scheduled
-                    ? _editBookingNotice
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: CustomText(
-                          hint,
-                          fontSize: 12,
-                          color:
-                              which == BookingSwitch.scheduled &&
-                                  on == true &&
-                                  _nextScheduledSlot != null &&
-                                  _nextScheduledSlot!.isAfter(DateTime.now())
-                              ? const Color(0xFF4B56D9)
-                              : context.colorScheme.lightGreyColor,
-                          maxLines: 1,
-                        ),
-                      ),
-                      if (which == BookingSwitch.scheduled) ...[
-                        const SizedBox(width: 5),
-                        const Icon(
-                          Icons.edit_outlined,
-                          size: 14,
-                          color: Color(0xFF4B56D9),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (on != null)
-          StatusPillSwitch(
-            value: on,
-            width: 60,
-            height: 30,
-            onText: _t('onToggleLbl', 'ON'),
-            offText: _t('offToggleLbl', 'OFF'),
-            isBusy: state.updating == which,
-            onTap: () => _onSwitch(which, on),
-          )
-        else
-          const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-      ],
-    );
+  /// "1 Hour", "30 Minutes", "2 Days" from the provider's minimum advance booking.
+  String _preparationLabel() {
+    final SlotSettings? s = _cachedSlotSettings;
+    if (s == null || _refreshingAfterSave) return '…';
+    final int v = s.minAdvanceBookingValue;
+    final String unit = switch (s.minAdvanceBookingUnit) {
+      'minutes' => v == 1 ? _t('minuteLbl', 'Minute') : _t('minutesLbl', 'Minutes'),
+      'days' => v == 1 ? _t('dayLbl', 'Day') : _t('daysLbl', 'Days'),
+      _ => v == 1 ? _t('hourLbl', 'Hour') : _t('hoursLbl', 'Hours'),
+    };
+    return '$v $unit';
   }
 
   Widget _buildOwnerMember(OwnerTechnicianStatus owner) {
@@ -1107,6 +1147,160 @@ class StatusPillSwitch extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// TEMPORARY (UI check, 2026-12-27): true = every company sees the normal
+/// Instant/Scheduled switches, even Ladies Cleaning ones. Set back to false.
+const bool kQsPreviewNormalHome = false;
+
+/// Ladies Cleaning companies: one switch for taking bookings (Quick Service
+/// requests + online) and a Manage button for the Ladies Cleaning page.
+class _ReceiveBookingsCard extends StatefulWidget {
+  const _ReceiveBookingsCard({required this.summary, required this.onChanged});
+
+  final QuickServiceSummary summary;
+  final VoidCallback onChanged;
+
+  @override
+  State<_ReceiveBookingsCard> createState() => _ReceiveBookingsCardState();
+}
+
+class _ReceiveBookingsCardState extends State<_ReceiveBookingsCard> {
+  bool _saving = false;
+
+  Future<void> _toggle() async {
+    final QuickServiceSummary s = widget.summary;
+    if (_saving || s.suspended) return;
+    setState(() => _saving = true);
+    try {
+      await QuickServiceRepository().update(isEnabled: !s.isEnabled);
+      widget.onChanged();
+    } catch (_) {
+      if (mounted) {
+        UiUtils.showMessage(context, 'somethingWentWrong'.translate(context: context), ToastificationType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _manage() async {
+    await Navigator.push(context, QuickServiceSettingsScreen.route());
+    try {
+      await QuickServiceRepository().summary();
+    } catch (_) {}
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    final QuickServiceSummary s = widget.summary;
+    final Color accent = cs.accentColor;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.centerStart,
+          end: AlignmentDirectional.centerEnd,
+          colors: [accent, Color.lerp(accent, Colors.black, 0.25)!],
+        ),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+            child: Row(
+              children: [
+                Opacity(
+                  opacity: s.suspended ? 0.5 : 1,
+                  child: StatusPillSwitch(
+                    value: s.isEnabled,
+                    width: 60,
+                    height: 30,
+                    onText: 'onToggleLbl'.translate(context: context),
+                    offText: 'offToggleLbl'.translate(context: context),
+                    isBusy: _saving,
+                    onTap: _toggle,
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 30,
+                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                  color: Colors.white.withValues(alpha: 0.35),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        qsText(context, 'qsReceiveBookings'),
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        s.suspended ? qsText(context, 'qsSuspended') : qsText(context, 'qsReceiveBookingsHint'),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.cleaning_services_rounded, color: Colors.white, size: 21),
+                ),
+              ],
+            ),
+          ),
+          Material(
+            color: Colors.white.withValues(alpha: 0.12),
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+            child: InkWell(
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+              onTap: _manage,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  children: [
+                    const Icon(Icons.tune_rounded, color: Colors.white, size: 19),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${qsText(context, 'qsManage')} · ${qsText(context, 'qsTitle')}',
+                        style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (s.pending > 0)
+                      Container(
+                        margin: const EdgeInsetsDirectional.only(end: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+                        child: Text(
+                          qsFormat(context, 'qsPendingBadge', {'n': s.pending}),
+                          style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

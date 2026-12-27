@@ -110,6 +110,9 @@ class BookingsModel {
     otp = json['otp']?.toString() ?? '';
     remarks = json['remarks']?.toString() ?? '';
     carPlateNumber = json['car_plate_number']?.toString() ?? '';
+    quickService = json['quick_service'] is Map
+        ? Map<String, dynamic>.from(json['quick_service'] as Map)
+        : null;
     createdAt = json['created_at']?.toString() ?? '';
     companyName = json['company_name']?.toString() ?? '';
     advanceBookingDays = json['advance_booking_days']?.toString() ?? '';
@@ -235,6 +238,9 @@ class BookingsModel {
   String? otp;
   String? remarks;
   String? carPlateNumber;
+
+  /// Ladies Cleaning – Quick Service: cleaners, hours, with_materials.
+  Map<String, dynamic>? quickService;
   String? createdAt;
   String? companyName;
   String? visitingCharges;
@@ -344,6 +350,7 @@ class BookingsModel {
     data['otp'] = otp;
     data['remarks'] = remarks;
     data['car_plate_number'] = carPlateNumber;
+    data['quick_service'] = quickService;
     data['created_at'] = createdAt;
     data['company_name'] = companyName;
     data['visiting_charges'] = visitingCharges;

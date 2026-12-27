@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../app/generalImports.dart';
 
@@ -141,50 +141,23 @@ class SplashScreenState extends State<SplashScreen> {
                 // if application current version is less than updated version then
                 // we will show app update screen
 
-                final String? latestAndroidVersion =
-                    _appSetting.providerCurrentVersionAndroidApp;
-                final String? latestIOSVersion =
-                    _appSetting.providerCurrentVersionIosApp;
-
-                final PackageInfo packageInfo =
-                    await PackageInfo.fromPlatform();
-
-                final String currentApplicationVersion = packageInfo.version;
-
-                final Version currentVersion = Version.parse(
-                  currentApplicationVersion,
-                );
-                final latestVersionAndroid = Version.parse(
-                  latestAndroidVersion == ''
-                      ? "1.0.0"
-                      : latestAndroidVersion ?? '1.0.0',
-                );
-                final latestVersionIos = Version.parse(
-                  latestIOSVersion == ''
-                      ? "1.0.0"
-                      : latestIOSVersion ?? "1.0.0",
-                );
-
-                if ((Platform.isAndroid &&
-                        latestVersionAndroid > currentVersion) ||
-                    (Platform.isIOS && latestVersionIos > currentVersion)) {
-                  // If it is force update then we will show app update with only Update button
-                  if (_appSetting.providerCompulsaryUpdateForceUpdate == '1') {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      Routes.appUpdateScreen,
-                      arguments: {'isForceUpdate': true},
-                    );
-                    return;
-                  } else {
-                    // If it is normal update then
-                    // we will pass true here for isNeedToShowAppUpdate
-                    checkIsUserAuthenticated(isNeedToShowAppUpdate: true);
-                  }
-                } else {
-                  //if no update available then we will pass false here for isNeedToShowAppUpdate
-                  checkIsUserAuthenticated(isNeedToShowAppUpdate: false);
+                // Never blocks start-up: unreadable versions count as no update.
+                final AppUpdateKind updateKind =
+                    await AppUpdateChecker.evaluate(_appSetting);
+                if (!context.mounted) return;
+                AppUpdateChecker.watchResume();
+                if (updateKind == AppUpdateKind.force) {
+                  // Force update: only the Update button is shown.
+                  Navigator.pushReplacementNamed(
+                    context,
+                    Routes.appUpdateScreen,
+                    arguments: {'isForceUpdate': true},
+                  );
+                  return;
                 }
+                checkIsUserAuthenticated(
+                  isNeedToShowAppUpdate: updateKind == AppUpdateKind.optional,
+                );
               } catch (_) {}
             }
           },
@@ -243,7 +216,7 @@ class SplashScreenState extends State<SplashScreen> {
                         orElse: () => preferredCode == 'ar'
                             ? const AppLanguage(
                                 languageCode: 'ar',
-                                languageName: 'العربية',
+                                languageName: 'Ø§Ù„Ø¹Ø±Ø¨ÙŠØ©',
                                 isRtl: '1',
                               )
                             : const AppLanguage(

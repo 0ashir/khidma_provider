@@ -7,6 +7,14 @@ class ApiUrl {
   static String loginApi = '${baseUrl}login';
   static String getBookings = '${baseUrl}get_orders';
   static String getBookingsSummary = '${baseUrl}get_bookings_summary';
+
+  // Ladies Cleaning – Quick Service
+  static String getQuickService = '${baseUrl}get_quick_service';
+  static String updateQuickService = '${baseUrl}update_quick_service';
+  static String getQuickServiceRequests = '${baseUrl}get_quick_service_requests';
+  static String getQuickServiceRequest = '${baseUrl}get_quick_service_request';
+  static String acceptQuickServiceRequest = '${baseUrl}accept_quick_service_request';
+  static String declineQuickServiceRequest = '${baseUrl}decline_quick_service_request';
   static const String getHomeData = "${baseUrl}get_home_data";
 
   //custom pages

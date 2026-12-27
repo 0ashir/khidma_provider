@@ -393,3 +393,5 @@ export 'package:edemand_partner/ui/screens/finance/financeWidgets.dart';
 export 'package:edemand_partner/ui/screens/finance/financialHubScreen.dart';
 export 'package:edemand_partner/ui/screens/mainActivity/moreScreen.dart';
 export 'package:edemand_partner/ui/widgets/navIcons.dart';
+
+export '../utils/appUpdateChecker.dart';

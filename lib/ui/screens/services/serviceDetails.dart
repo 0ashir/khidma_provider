@@ -1,4 +1,5 @@
 import 'package:edemand_partner/ui/screens/services/enum/statusEnum.dart';
+import '../quickService/quickServiceData.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 
@@ -108,6 +109,7 @@ class ServiceDetailsState extends State<ServiceDetails>
               ),
               onTap: () {
                 FocusScope.of(context).unfocus();
+                if (qsBlocksServices(context)) return;
                 Navigator.pushNamed(
                   context,
                   Routes.createService,

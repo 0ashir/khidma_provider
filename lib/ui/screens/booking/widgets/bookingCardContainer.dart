@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/generalImports.dart';
 import 'bookingsOverviewWidgets.dart';
+import '../../quickService/quickServiceData.dart';
 
 class BookingCardContainer extends StatefulWidget {
   const BookingCardContainer({
@@ -189,6 +190,11 @@ class _BookingCardContainerState extends State<BookingCardContainer> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             invoiceAndStatus(bookingModel!),
+            if (bookingModel!.quickService != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: QsBookingStrip(info: bookingModel!.quickService!),
+              ),
             // The badge adds its own spacing once its deadline passes, so a
             // booking that turns late while on screen shows it without a reload.
             if (bookingModel!.isCustom || bookingModel!.delay != null)
@@ -266,17 +272,29 @@ class _BookingCardContainerState extends State<BookingCardContainer> {
             ],
             if (widget.isFrom == "home") const Spacer(),
             const SizedBox(height: 8),
-            CustomText(
-              (bookingModel!.finalTotal ?? "0")
-                  .replaceAll(',', '')
-                  .toString()
-                  .priceFormat(
-                    context,
-                    currencySymbol: bookingModel!.currencySymbol,
-                    decimalPlaces: bookingModel!.currencyDecimalPlaces,
+            Row(
+              children: [
+                Expanded(
+                  child: CustomText(
+                    (bookingModel!.finalTotal ?? "0")
+                        .replaceAll(',', '')
+                        .toString()
+                        .priceFormat(
+                          context,
+                          currencySymbol: bookingModel!.currencySymbol,
+                          decimalPlaces: bookingModel!.currencyDecimalPlaces,
+                        ),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                    maxLines: 1,
                   ),
-              fontWeight: FontWeight.w700,
-              fontSize: 20,
+                ),
+                if (!HiveRepository.isHandymanSession &&
+                    (bookingModel!.assignedHandymen?.isNotEmpty ?? false))
+                  _AssignedHandymanPill(
+                    handymen: bookingModel!.assignedHandymen!,
+                  ),
+              ],
             ),
             CustomDivider(
               color: context.colorScheme.lightGreyColor,
@@ -584,6 +602,112 @@ class _BookingCardContainerState extends State<BookingCardContainer> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// "Assigned to" pill with the lead handyman (photo + name, "+N" when more).
+class _AssignedHandymanPill extends StatelessWidget {
+  const _AssignedHandymanPill({required this.handymen});
+
+  final List<AssignedHandymanModel> handymen;
+
+  @override
+  Widget build(final BuildContext context) {
+    final AssignedHandymanModel lead = handymen.firstWhere(
+      (final h) => h.isLead,
+      orElse: () => handymen.first,
+    );
+    final String label = () {
+      final String v = 'assignedTo'.translate(context: context);
+      if (v.isNotEmpty && v != 'assignedTo') return v;
+      return Localizations.localeOf(context).languageCode == 'ar'
+          ? 'مُسند إلى'
+          : 'Assigned to';
+    }();
+    final Color accent = context.colorScheme.accentColor;
+    final String name = lead.username.trim();
+    final int more = handymen.length - 1;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 170),
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 12, 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: lead.image.isNotEmpty
+                      ? CustomCachedNetworkImage(
+                          imageUrl: lead.image,
+                          width: 34,
+                          height: 34,
+                          fit: BoxFit.cover,
+                        )
+                      : Container(
+                          color: accent.withValues(alpha: 0.2),
+                          alignment: Alignment.center,
+                          child: Text(
+                            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              if (lead.isOnline != null)
+                PositionedDirectional(
+                  end: -1,
+                  bottom: -1,
+                  child: Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      color: lead.isOnline!
+                          ? const Color(0xFF22A447)
+                          : context.colorScheme.lightGreyColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomText(
+                  label,
+                  fontSize: 10.5,
+                  color: context.colorScheme.lightGreyColor,
+                  maxLines: 1,
+                ),
+                CustomText(
+                  more > 0 ? '$name +$more' : name,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: context.colorScheme.blackColor,
+                  maxLines: 1,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

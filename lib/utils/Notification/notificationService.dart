@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:edemand_partner/app/generalImports.dart';
+import 'package:edemand_partner/ui/screens/quickService/quickServiceData.dart';
+import 'package:edemand_partner/ui/screens/quickService/quickServiceRequestScreen.dart';
 import 'dart:developer' as developer;
 
 @pragma('vm:entry-point')
@@ -12,6 +14,14 @@ Future<void> onBackgroundMessageHandler(RemoteMessage message) async {
     );
   }
   await LocalAwesomeNotification.initializeChannels();
+  // Quick Service: "request closed" only updates an open popup; nothing to show.
+  if (message.data['type'] == 'quick_service_closed') return;
+  if (message.data['type'] == 'quick_service_request') {
+    if (Platform.isAndroid) {
+      localNotification.createSoundNotification(notificationData: message);
+    }
+    return;
+  }
   if (message.data["type"] == "chat" || message.data['type'] == "new_message") {
     //background chat message storing
     final List<ChatNotificationData> oldList =
@@ -113,6 +123,27 @@ class NotificationService {
             return;
           }
           debugPrint('Received foreground message: ${message.data}');
+
+          // Quick Service: the request alert opens full screen with its sound;
+          // "closed" just tells an open alert that the job is gone.
+          if (message.data['type'] == 'quick_service_closed') {
+            QuickServiceEvents.closed.value = message.data['request_id']
+                ?.toString();
+            QuickServiceEvents.incoming.value++;
+            return;
+          }
+          if (message.data['type'] == 'quick_service_request') {
+            QuickServiceEvents.incoming.value++;
+            if (Platform.isAndroid) {
+              localNotification.createSoundNotification(
+                notificationData: message,
+              );
+            }
+            QuickServiceRequestScreen.show(
+              message.data['request_id']?.toString() ?? '',
+            );
+            return;
+          }
 
           if (message.data["type"] == "chat" ||
               message.data["type"] == "new_message") {
@@ -311,6 +342,10 @@ class NotificationService {
         data["type"] == "booking_status" ||
         data["type"] == "new_booking_received_for_provider") {
       await _navigateToBookingDetails(data);
+    } else if (data["type"] == "quick_service_request") {
+      await QuickServiceRequestScreen.show(
+        data['request_id']?.toString() ?? '',
+      );
     } else if (data["type"] == "job_notification") {
       //navigate to booking tab
       UiUtils

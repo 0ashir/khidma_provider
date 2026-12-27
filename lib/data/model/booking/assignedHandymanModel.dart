@@ -18,6 +18,9 @@ class AssignedHandymanModel {
   final int? etaMax;
   final bool isNearest;
 
+  /// Booking list only: handyman is online (null = server did not say).
+  final bool? isOnline;
+
   const AssignedHandymanModel({
     required this.id,
     required this.username,
@@ -31,6 +34,7 @@ class AssignedHandymanModel {
     this.etaMin,
     this.etaMax,
     this.isNearest = false,
+    this.isOnline,
   });
 
   bool get hasConflict => conflictingOrderId != null;
@@ -63,6 +67,9 @@ class AssignedHandymanModel {
       etaMin: int.tryParse(json['eta_min']?.toString() ?? ''),
       etaMax: int.tryParse(json['eta_max']?.toString() ?? ''),
       isNearest: json['is_nearest']?.toString() == '1' || json['is_nearest'] == true,
+      isOnline: json.containsKey('is_online')
+          ? json['is_online']?.toString() == '1' || json['is_online'] == true
+          : null,
     );
   }
 
